@@ -1,0 +1,131 @@
+:host {
+  display: block;
+  min-height: 100vh;
+}
+
+.app-frame {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+}
+
+.skip-link {
+  background: var(--ink);
+  border-radius: 0.4rem;
+  color: var(--surface);
+  left: 1rem;
+  padding: 0.65rem 0.9rem;
+  position: absolute;
+  top: 1rem;
+  transform: translateY(-160%);
+  z-index: 1;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
+}
+
+.site-header {
+  background: var(--header);
+  box-shadow: 0 0.25rem 1rem var(--shadow);
+  align-items: center;
+  color: var(--header-text);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem 1.5rem;
+  justify-content: space-between;
+  min-height: 6rem;
+  padding: 1.5rem max(1.5rem, calc((100vw - 72rem) / 2));
+  position: relative;
+  width: 100%;
+  z-index: 2;
+}
+
+.brand {
+  align-items: center;
+  color: inherit;
+  display: inline-flex;
+  flex-shrink: 0;
+  font-size: 1.5rem;
+  font-weight: 750;
+  gap: 0.7rem;
+  letter-spacing: -0.035em;
+  text-decoration: none;
+}
+
+.brand-mark {
+  background: var(--header);
+  border: 1px solid rgb(255 255 255 / 35%);
+  border-radius: 0.65rem;
+  display: block;
+  flex: 0 0 3.5rem;
+  height: 3.5rem;
+  overflow: hidden;
+  position: relative;
+  width: 3.5rem;
+}
+
+.brand-mark img {
+  height: 170%;
+  left: 50%;
+  max-width: none;
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 170%;
+}
+
+.brand-name {
+  font-size: 1.875rem;
+}
+
+.theme-toggle {
+  align-items: center;
+  background: transparent;
+  border: 1px solid rgb(255 255 255 / 75%);
+  border-radius: 0.8rem;
+  color: var(--header-text);
+  cursor: pointer;
+  display: inline-flex;
+  height: 2.75rem;
+  justify-content: center;
+  padding: 0;
+  width: 2.75rem;
+}
+
+.theme-toggle:hover {
+  background: rgb(255 255 255 / 15%);
+}
+
+.theme-toggle:focus-visible {
+  outline-color: var(--header-text);
+}
+
+.theme-toggle svg {
+  height: 1.35rem;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  width: 1.35rem;
+}
+
+.theme-error {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  color: var(--ink);
+  font-size: 0.9rem;
+  margin: 1rem auto 0;
+  max-width: 56rem;
+  padding: 0.75rem 1rem;
+  width: calc(100% - 2.5rem);
+}
+
+#main-content {
+  flex: 1;
+}
+
+@media (max-width: 36rem) {
+  .site-header {
+    padding: 1rem 1.25rem;
+  }
+}

@@ -1,0 +1,55 @@
+<div class="app-frame">
+  <a class="skip-link" href="#main-content">Aller au contenu</a>
+
+  <header class="site-header">
+    <a class="brand" routerLink="/" aria-label="Patxondo, accueil">
+      <span class="brand-mark">
+        <img src="patxondo.svg" alt="" width="1080" height="1080" />
+      </span>
+      <span class="brand-name">Patxondo</span>
+    </a>
+    <button
+      class="theme-toggle"
+      type="button"
+      aria-label="Mode sombre"
+      [attr.aria-pressed]="preferences.theme() === 'dark'"
+      [attr.title]="
+        preferences.theme() === 'dark' ? 'Activer le mode clair' : 'Activer le mode sombre'
+      "
+      (click)="preferences.toggle()"
+    >
+      @if (preferences.theme() === 'dark') {
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          aria-hidden="true"
+        >
+          <circle cx="12" cy="12" r="4" />
+          <path
+            d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"
+          />
+        </svg>
+      } @else {
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.8"
+          aria-hidden="true"
+        >
+          <path d="M20.5 14.5A8.5 8.5 0 0 1 9.5 3.5a8.5 8.5 0 1 0 11 11Z" />
+        </svg>
+      }
+    </button>
+  </header>
+
+  @if (preferences.storageError(); as error) {
+    <p class="theme-error" role="alert">{{ error }}</p>
+  }
+
+  <main id="main-content">
+    <router-outlet />
+  </main>
+</div>

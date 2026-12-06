@@ -1,0 +1,55 @@
+.home-page {
+  margin: 0 auto;
+  max-width: 68rem;
+  padding: 2rem;
+}
+
+.tool-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.125rem;
+}
+
+.tool-card {
+  aspect-ratio: 1.8;
+  background: var(--tile);
+  border-radius: 0.75rem;
+  box-shadow: 0 0.45rem 1.25rem var(--shadow);
+  color: var(--on-accent);
+  display: flex;
+  flex: 0 1 32rem;
+  flex-direction: column;
+  justify-content: flex-end;
+  overflow: hidden;
+  padding: 1.5rem;
+  position: relative;
+  text-decoration: none;
+  transition:
+    box-shadow 140ms ease,
+    transform 140ms ease,
+    background-color 140ms ease;
+}
+
+.tool-card:hover {
+  background: var(--tile-hover);
+  box-shadow: 0 0.6rem 1.5rem var(--shadow);
+  transform: translateY(-2px);
+}
+
+.tool-card strong {
+  font-size: clamp(1.5rem, 3vw, 2.3rem);
+  letter-spacing: -0.03em;
+}
+
+@media (max-width: 36rem) {
+  .home-page {
+    padding: 1.25rem;
+  }
+
+  .tool-card {
+    aspect-ratio: 1.45;
+    flex-basis: 100%;
+    padding: 1.1rem;
+  }
+}
