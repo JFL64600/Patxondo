@@ -16,5 +16,6 @@ describe('Home', () => {
 
     expect(home.textContent?.trim()).toBe('Plakondo');
     expect(tile?.getAttribute('href')).toBe('/plakondo');
+    expect(tile?.querySelector('img')?.getAttribute('src')).toBe('images/plakondo.svg');
   });
 });
