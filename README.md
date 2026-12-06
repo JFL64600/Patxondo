@@ -18,21 +18,49 @@ The development server is available at `http://localhost:4200/`.
 - `src/app/app.*` — portal layout, navigation, and route configuration.
 - `src/app/home` — Patxondo portal home page.
 - `src/app/tools/plakondo` — Plakondo pages and tournament domain rules.
-- `src/app/tools/plakondo/core/data` — Firebase-agnostic repository contract for the future event adapter.
-- `src/app/shared` — UI shared by the portal and its tools, as it is introduced.
+- `src/app/tools/plakondo/core/data` — event repository contract and Firebase/Firestore adapter.
+- `src/app/core/firebase` — Firebase web configuration and Angular providers.
+- `src/app/shared/events` — reusable event list, card and creation panel, based on Gaia's layout.
 - `src/app/core` — cross-tool services, as they are introduced.
 
 The home page is `/`; the Plakondo tool starts at `/plakondo`. Tool routes are lazy-loaded.
+Events can be searched and opened at `/plakondo/events/:id`. The event name appears in the header;
+clicking Plakondo from an event returns to the event list. The common event creation panel accepts
+additional tool-specific fields.
 The portal's restrained layout is inspired by Gaia. Its default brick-red palette is based on the
 Patxondo SVG supplied for the project.
-The header button switches between the default light theme and a Gaia-inspired dark theme; the
-choice is saved in browser local storage.
+The header offers French and Basque language selection and switches between the default light theme
+and a Gaia-inspired dark theme. Both choices are saved in browser local storage.
 
-## Firebase status
+## Firebase
 
-Firebase is not connected yet. No Firebase SDK, project configuration, credentials, or security
-rules are included. A Firebase-agnostic repository contract is prepared; event management and
-persistence are deferred until Firebase is ready.
+Plakondo uses the Firebase JavaScript SDK and stores events in the Firestore `events` collection
+in the `default` named database (distinct from `(default)`). Each event uses a GUID as its document
+ID and contains its name and team count. Names are unique ignoring leading or trailing whitespace
+and case for ASCII and common French and Basque accented letters: an atomic transaction reserves
+each name in `event-names` before creating the event.
+Deleting an event after confirmation removes its reservation in the same transaction, allowing
+the name to be reused.
+The event detail lets users enter team names and manually assign each named team to a group.
+There are `ceil(teamCount / 4)` groups with four places each, including empty places. Team slots
+are created atomically with the event, and groups are derived from the team count. Edits are saved
+automatically in `events/{id}/setup/current`; older events acquire a setup on their first edit.
+The save transaction checks a revision to prevent overwriting concurrent edits. Deleting an event
+also deletes its team setup atomically.
+The team editor's store handles draft state and autosave separately from presentation. Event
+validation is shared by the form, store, and repository; Firestore rules remain independently
+enforced by the server.
+The page subscribes to the collection and displays events in name order. The web app configuration is in
+`src/app/core/firebase/firebase.config.ts`; Firebase web API keys identify the project and must not
+be treated as database access controls.
+
+Publish the rules in `firestore.rules` to the `default` database in the Firebase console; both
+collections and the atomic name reservation are required. The rules enforce uniqueness for events
+created through them, but the application does not enable authentication: anyone can read, create
+and delete events and modify team setups, so the rules are not suitable for protecting a public
+service against abuse. The application validates team names and group capacity; Firestore rules
+enforce the setup's outer shape, team count, and revision, but cannot validate each list element.
+Existing records in the previous `tournament-events` collection are not automatically migrated.
 
 ## Checks
 
@@ -51,7 +79,8 @@ opened directly. GitHub Pages still returns HTTP 404 for those fallback response
 To enable deployment, configure **Settings → Pages → Build and deployment → Source** as
 **GitHub Actions**. The intended URL is `https://jfl64600.github.io/Patxondo/`.
 GitHub Pages sites are publicly accessible. GitHub Free requires the repository to be public;
-a private repository requires an eligible paid plan. No Firebase configuration is deployed.
+a private repository requires an eligible paid plan. Firebase web configuration is part of the
+client build.
 
 To reproduce the Pages build locally:
 

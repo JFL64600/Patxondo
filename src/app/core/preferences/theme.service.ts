@@ -1,19 +1,33 @@
 import { DOCUMENT } from '@angular/common';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
+import { LanguageService } from './language.service';
 
 type Theme = 'light' | 'dark';
 
 const STORAGE_KEY = 'patxondo.theme';
-const STORAGE_ERROR = 'La préférence de thème ne peut pas être enregistrée dans ce navigateur.';
+const STORAGE_ERRORS = {
+  fr: {
+    invalid: 'La préférence de thème enregistrée est invalide.',
+    unavailable: 'La préférence de thème ne peut pas être enregistrée dans ce navigateur.',
+  },
+  eu: {
+    invalid: 'Gordetako gai-hobespena baliogabea da.',
+    unavailable: 'Gai-hobespena ezin da arakatzaile honetan gorde.',
+  },
+} as const;
 
 @Injectable({ providedIn: 'root' })
 export class ThemeService {
   private readonly document = inject(DOCUMENT);
+  private readonly language = inject(LanguageService);
   private readonly themeState = signal<Theme>('light');
-  private readonly storageErrorState = signal<string | null>(null);
+  private readonly storageErrorState = signal<'invalid' | 'unavailable' | null>(null);
 
   readonly theme = this.themeState.asReadonly();
-  readonly storageError = this.storageErrorState.asReadonly();
+  readonly storageError = computed(() => {
+    const error = this.storageErrorState();
+    return error ? STORAGE_ERRORS[this.language.language()][error] : null;
+  });
 
   constructor() {
     try {
@@ -21,10 +35,10 @@ export class ThemeService {
       if (saved === 'dark' || saved === 'light') {
         this.themeState.set(saved);
       } else if (saved !== null && saved !== undefined) {
-        this.storageErrorState.set('La préférence de thème enregistrée est invalide.');
+        this.storageErrorState.set('invalid');
       }
     } catch {
-      this.storageErrorState.set(STORAGE_ERROR);
+      this.storageErrorState.set('unavailable');
     }
 
     this.applyTheme(this.themeState());
@@ -38,13 +52,13 @@ export class ThemeService {
     try {
       const storage = this.document.defaultView?.localStorage;
       if (!storage) {
-        this.storageErrorState.set(STORAGE_ERROR);
+        this.storageErrorState.set('unavailable');
         return;
       }
       storage.setItem(STORAGE_KEY, theme);
       this.storageErrorState.set(null);
     } catch {
-      this.storageErrorState.set(STORAGE_ERROR);
+      this.storageErrorState.set('unavailable');
     }
   }
 

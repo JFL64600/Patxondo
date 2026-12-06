@@ -1,0 +1,36 @@
+<form
+  class="create-panel"
+  [attr.aria-label]="text().newEvent"
+  (submit)="onSubmit($event)"
+  (keydown.escape)="!saving() && cancel.emit()"
+>
+  <div class="create-panel-heading">
+    <h2>{{ text().newEvent }}</h2>
+    <p>{{ description() }}</p>
+  </div>
+  <div class="create-panel-fields">
+    <label class="field-label" for="event-name">{{ text().name }}</label>
+    <input
+      #nameInput
+      id="event-name"
+      name="eventName"
+      type="text"
+      autocomplete="off"
+      required
+      [placeholder]="text().name"
+      [attr.maxlength]="nameMaxLength()"
+      [disabled]="saving()"
+      [value]="nameValue()"
+      (input)="nameChange.emit(nameInput.value)"
+    />
+    <ng-content />
+  </div>
+  <div class="form-actions">
+    <button class="secondary-button" type="button" [disabled]="saving()" (click)="cancel.emit()">
+      {{ text().cancel }}
+    </button>
+    <button class="primary-button" type="submit" [disabled]="submitDisabled() || saving()">
+      {{ saving() ? text().saving : text().add }}
+    </button>
+  </div>
+</form>

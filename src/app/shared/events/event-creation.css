@@ -1,0 +1,92 @@
+:host {
+  display: block;
+}
+
+.create-panel {
+  display: grid;
+  gap: 0.65rem;
+  margin: 1.5rem auto;
+  padding: 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--surface);
+  box-shadow: 0 0.5rem 1.5rem var(--shadow);
+}
+
+.create-panel-fields {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.create-panel-heading {
+  margin-bottom: 0.5rem;
+}
+
+.create-panel-heading h2 {
+  margin: 0 0 0.3rem;
+  color: var(--ink);
+  font-size: 1rem;
+}
+
+.create-panel-heading p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.field-label {
+  color: var(--ink);
+  font-size: 0.85rem;
+  font-weight: 700;
+}
+
+.create-panel input {
+  min-height: 2.9rem;
+  padding: 0.65rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.65rem;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.6rem;
+  margin-top: 0.35rem;
+}
+
+.primary-button,
+.secondary-button {
+  min-height: 2.9rem;
+  padding: 0.7rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 0.7rem;
+  cursor: pointer;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.primary-button {
+  background: var(--tile);
+  color: var(--on-accent);
+}
+
+.primary-button:hover:not(:disabled) {
+  background: var(--tile-hover);
+}
+
+.secondary-button {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.secondary-button:hover:not(:disabled) {
+  background: var(--accent-soft);
+}
+
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}

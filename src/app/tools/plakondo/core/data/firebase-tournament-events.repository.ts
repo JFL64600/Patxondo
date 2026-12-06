@@ -1,0 +1,203 @@
+import { inject, Injectable } from '@angular/core';
+import {
+  collection,
+  doc,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  type DocumentData,
+} from 'firebase/firestore';
+import { FIRESTORE } from '../../../../core/firebase/firebase.tokens';
+import {
+  createEmptyTeams,
+  validateEventTeams,
+  type EventTeam,
+  type EventTeamSetup,
+} from '../tournament/event-teams';
+import { isValidEventName, isValidTeamCount } from '../tournament/event-validation';
+import {
+  DuplicateTournamentEventError,
+  EventSetupConflictError,
+  type NewTournamentEvent,
+  type TournamentEvent,
+  type TournamentEventsRepository,
+} from './tournament-events.repository';
+
+@Injectable()
+export class FirebaseTournamentEventsRepository implements TournamentEventsRepository {
+  private readonly firestore = inject(FIRESTORE);
+  private readonly events = collection(this.firestore, 'events');
+
+  watchEvents(
+    onEvents: (events: readonly TournamentEvent[]) => void,
+    onError: (error: unknown) => void,
+  ): () => void {
+    return onSnapshot(
+      query(this.events, orderBy('name')),
+      (snapshot) => {
+        let events: readonly TournamentEvent[];
+        try {
+          events = mapTournamentEvents(snapshot.docs);
+        } catch (error) {
+          onError(error);
+          return;
+        }
+        onEvents(events);
+      },
+      onError,
+    );
+  }
+
+  async createEvent(event: NewTournamentEvent): Promise<TournamentEvent> {
+    const name = event.name.trim();
+    if (!isValidEventName(name)) {
+      throw new RangeError('An event name must contain 1 to 80 characters.');
+    }
+    if (!isValidTeamCount(event.teamCount)) {
+      throw new RangeError('The team count must be a positive integer.');
+    }
+
+    const id = globalThis.crypto.randomUUID();
+    const eventRef = doc(this.events, id);
+    const nameRef = doc(this.firestore, 'event-names', eventNameKey(name));
+    const setupRef = doc(eventRef, 'setup', 'current');
+    await runTransaction(this.firestore, async (transaction) => {
+      if ((await transaction.get(nameRef)).exists()) {
+        throw new DuplicateTournamentEventError();
+      }
+      transaction.set(nameRef, { eventId: id });
+      transaction.set(eventRef, { name, teamCount: event.teamCount });
+      transaction.set(setupRef, { revision: 1, teams: createEmptyTeams(event.teamCount) });
+    });
+    return { id, name, teamCount: event.teamCount };
+  }
+
+  async deleteEvent(id: string): Promise<void> {
+    const eventRef = doc(this.events, id);
+    await runTransaction(this.firestore, async (transaction) => {
+      const eventSnapshot = await transaction.get(eventRef);
+      if (!eventSnapshot.exists()) {
+        throw new Error('The event no longer exists.');
+      }
+
+      const event = mapTournamentEvent(eventSnapshot.id, eventSnapshot.data());
+      const nameRef = doc(this.firestore, 'event-names', eventNameKey(event.name));
+      const nameSnapshot = await transaction.get(nameRef);
+      const setupRef = doc(eventRef, 'setup', 'current');
+      const setupSnapshot = await transaction.get(setupRef);
+      if (nameSnapshot.exists() && nameSnapshot.data()['eventId'] !== id) {
+        throw new Error('The event name is reserved by a different event.');
+      }
+
+      transaction.delete(eventRef);
+      if (nameSnapshot.exists()) {
+        transaction.delete(nameRef);
+      }
+      if (setupSnapshot.exists()) {
+        transaction.delete(setupRef);
+      }
+    });
+  }
+
+  watchSetup(
+    event: TournamentEvent,
+    onSetup: (setup: EventTeamSetup | null) => void,
+    onError: (error: unknown) => void,
+  ): () => void {
+    return onSnapshot(
+      doc(this.events, event.id, 'setup', 'current'),
+      (snapshot) => {
+        let setup: EventTeamSetup | null;
+        try {
+          setup = snapshot.exists() ? mapEventSetup(snapshot.data(), event.teamCount) : null;
+        } catch (error) {
+          onError(error);
+          return;
+        }
+        onSetup(setup);
+      },
+      onError,
+    );
+  }
+
+  async saveSetup(
+    event: TournamentEvent,
+    teams: readonly EventTeam[],
+    revision: number,
+  ): Promise<number> {
+    validateEventTeams(teams, event.teamCount);
+    if (!Number.isSafeInteger(revision) || revision < 0) {
+      throw new RangeError('The revision must be a non-negative integer.');
+    }
+    if (!Number.isSafeInteger(revision + 1)) {
+      throw new RangeError('The revision cannot be incremented.');
+    }
+    const eventRef = doc(this.events, event.id);
+    const setupRef = doc(eventRef, 'setup', 'current');
+    return runTransaction(this.firestore, async (transaction) => {
+      const eventSnapshot = await transaction.get(eventRef);
+      if (!eventSnapshot.exists()) throw new Error('The event no longer exists.');
+      const currentEvent = mapTournamentEvent(eventSnapshot.id, eventSnapshot.data());
+      if (currentEvent.teamCount !== event.teamCount) throw new EventSetupConflictError();
+
+      const snapshot = await transaction.get(setupRef);
+      const current = snapshot.exists() ? mapEventSetup(snapshot.data(), event.teamCount) : null;
+      if ((current?.revision ?? 0) !== revision) throw new EventSetupConflictError();
+      const nextRevision = revision + 1;
+      transaction.set(setupRef, { revision: nextRevision, teams: [...teams] });
+      return nextRevision;
+    });
+  }
+}
+
+export function eventNameKey(name: string): string {
+  const normalized = name.replace(/[A-ZÀÁÂÄÇÈÉÊËÌÍÎÏÑÒÓÔÖÙÚÛÜŸŒ]/g, (letter) =>
+    letter.toLowerCase(),
+  );
+  return `n-${normalized.replaceAll('%', '%25').replaceAll('/', '%2F')}`;
+}
+
+export function mapTournamentEvents(
+  documents: readonly { readonly id: string; data(): DocumentData }[],
+): readonly TournamentEvent[] {
+  return documents.map((document) => mapTournamentEvent(document.id, document.data()));
+}
+
+function mapTournamentEvent(id: string, data: DocumentData): TournamentEvent {
+  if (
+    typeof data['name'] !== 'string' ||
+    !data['name'].trim() ||
+    !isValidTeamCount(data['teamCount'])
+  ) {
+    throw new Error(`Tournament event "${id}" has invalid data.`);
+  }
+
+  return { id, name: data['name'], teamCount: data['teamCount'] };
+}
+
+function mapEventSetup(data: DocumentData, teamCount: number): EventTeamSetup {
+  if (
+    typeof data['revision'] !== 'number' ||
+    !Number.isSafeInteger(data['revision']) ||
+    data['revision'] < 1 ||
+    !Array.isArray(data['teams'])
+  ) {
+    throw new Error('The event team setup has invalid data.');
+  }
+  const teams: EventTeam[] = data['teams'].map((team: unknown) => {
+    if (
+      typeof team !== 'object' ||
+      team === null ||
+      !('name' in team) ||
+      typeof team.name !== 'string' ||
+      !('group' in team) ||
+      (team.group !== null && typeof team.group !== 'number')
+    ) {
+      throw new Error('The event team setup has invalid data.');
+    }
+    return { name: team.name, group: team.group };
+  });
+  validateEventTeams(teams, teamCount);
+  return { revision: data['revision'], teams };
+}

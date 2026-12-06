@@ -1,0 +1,83 @@
+<section class="events-page" [attr.aria-label]="text().title">
+  <div class="page-heading">
+    <h1>{{ text().title }}</h1>
+    @if (!creating()) {
+      <button class="primary-button" type="button" (click)="create.emit()">
+        <span aria-hidden="true">+</span> {{ text().create }}
+      </button>
+    }
+  </div>
+
+  @if (error(); as error) {
+    <div class="connection-error" role="alert">{{ error }}</div>
+  }
+
+  <div class="event-tools">
+    <label class="search-field">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="10.8" cy="10.8" r="6.8"></circle>
+        <path d="m16 16 4.5 4.5"></path>
+      </svg>
+      <input
+        #search
+        type="search"
+        autocomplete="off"
+        [attr.aria-label]="text().search"
+        [placeholder]="text().search"
+        [value]="query()"
+        (input)="query.set(search.value)"
+      />
+    </label>
+    <span class="event-count">
+      {{ filteredEvents().length }}
+      {{ filteredEvents().length === 1 ? text().single : text().plural }}
+    </span>
+  </div>
+
+  <ng-content />
+
+  @if (loading()) {
+    <div class="empty-state" role="status">
+      <p>{{ text().loading }}</p>
+    </div>
+  } @else if (filteredEvents().length > 0) {
+    <ul class="event-list" [attr.aria-label]="text().title">
+      @for (event of filteredEvents(); track event.id) {
+        <li
+          app-event-card
+          [name]="event.name"
+          [description]="event.description ?? null"
+          [link]="event.link"
+          [canRemove]="canRemove()"
+          [removing]="removing()"
+          (remove)="remove.emit(event)"
+        ></li>
+      }
+    </ul>
+  } @else if (error()) {
+    <div class="empty-state">
+      <h2>{{ text().unavailable }}</h2>
+    </div>
+  } @else if (query().trim()) {
+    <div class="empty-state">
+      <h2>{{ text().noResults }}</h2>
+      <p>{{ text().noResultsHint }}</p>
+    </div>
+  } @else {
+    <div class="empty-state">
+      <span class="empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24">
+          <rect x="3.5" y="5" width="17" height="16" rx="2.5"></rect>
+          <path d="M7.5 3v4M16.5 3v4M4 9.5h16M12 13v5M9.5 15.5h5"></path>
+        </svg>
+      </span>
+      <h2>{{ text().empty }}</h2>
+      <p>{{ text().emptyHint }}</p>
+      @if (!creating()) {
+        <button class="secondary-button" type="button" (click)="create.emit()">
+          <span aria-hidden="true">+</span> {{ text().create }}
+        </button>
+      }
+    </div>
+  }
+</section>

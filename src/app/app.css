@@ -41,6 +41,24 @@
   z-index: 2;
 }
 
+.header-title {
+  align-items: center;
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  min-width: 0;
+}
+
+.page-title {
+  font-size: 1.875rem;
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .brand {
   align-items: center;
   color: inherit;
@@ -77,6 +95,41 @@
 
 .brand-name {
   font-size: 1.875rem;
+}
+
+.header-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.language-controls {
+  align-items: center;
+  display: flex;
+  gap: 0.2rem;
+}
+
+.language-controls button {
+  background: transparent;
+  border: 1px solid rgb(255 255 255 / 75%);
+  border-radius: 0.5rem;
+  color: var(--header-text);
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 700;
+  min-height: 2.25rem;
+  min-width: 2.6rem;
+  padding: 0.45rem 0.55rem;
+}
+
+.language-controls button[aria-pressed='true'] {
+  background: var(--header-text);
+  color: var(--header);
+}
+
+.language-controls button:focus-visible {
+  outline-color: var(--header-text);
 }
 
 .theme-toggle {

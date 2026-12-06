@@ -1,10 +1,16 @@
+import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
+import { PageTitleService } from './core/navigation/page-title.service';
+
+@Component({ template: '' })
+class StubPage {}
 
 describe('App', () => {
   beforeEach(async () => {
     localStorage.removeItem('patxondo.theme');
+    localStorage.removeItem('patxondo.language');
     document.documentElement.removeAttribute('data-theme');
     await TestBed.configureTestingModule({
       imports: [App],
@@ -14,6 +20,8 @@ describe('App', () => {
 
   afterEach(() => {
     localStorage.removeItem('patxondo.theme');
+    localStorage.removeItem('patxondo.language');
+    document.documentElement.lang = 'fr';
     document.documentElement.removeAttribute('data-theme');
   });
 
@@ -39,5 +47,42 @@ describe('App', () => {
     expect(button.getAttribute('aria-pressed')).toBe('true');
     expect(document.documentElement.dataset['theme']).toBe('dark');
     expect(localStorage.getItem('patxondo.theme')).toBe('dark');
+  });
+
+  it('uses the Plakondo title on tool routes and Patxondo on the portal', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig([
+      { path: '', component: StubPage },
+      { path: 'plakondo', component: StubPage },
+      { path: 'plakondo/events/:id', component: StubPage },
+    ]);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    await router.navigateByUrl('/plakondo/events/test');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.brand-name')?.textContent).toBe('Plakondo');
+    expect(fixture.nativeElement.querySelector('.brand')?.getAttribute('href')).toBe('/plakondo');
+    TestBed.inject(PageTitleService).title.set('Tournoi');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.page-title')?.textContent?.trim()).toBe('- Tournoi');
+
+    await router.navigateByUrl('/');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.brand-name')?.textContent).toBe('Patxondo');
+    expect(fixture.nativeElement.querySelector('.page-title')).toBeNull();
+  });
+
+  it('switches the language using the header controls', async () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const basque = fixture.nativeElement.querySelector('button[lang="eu"]') as HTMLButtonElement;
+    basque.click();
+    fixture.detectChanges();
+
+    expect(basque.getAttribute('aria-pressed')).toBe('true');
+    expect(document.documentElement.lang).toBe('eu');
+    expect(localStorage.getItem('patxondo.language')).toBe('eu');
+    expect(fixture.nativeElement.querySelector('.skip-link')?.textContent).toBe('Joan edukira');
   });
 });

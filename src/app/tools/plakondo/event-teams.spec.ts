@@ -1,0 +1,278 @@
+import { TestBed } from '@angular/core/testing';
+import { vi } from 'vitest';
+import {
+  EventSetupConflictError,
+  TOURNAMENT_EVENTS_REPOSITORY,
+  type TournamentEventsRepository,
+} from './core/data/tournament-events.repository';
+import type { EventTeamSetup } from './core/tournament/event-teams';
+import { EventTeams } from './event-teams';
+
+describe('event team setup', () => {
+  let emitSetup: (setup: EventTeamSetup | null) => void;
+  let emitError: (error: unknown) => void;
+  let repository: TournamentEventsRepository;
+  const event = { id: 'event-1', name: 'Tournoi', teamCount: 6 };
+
+  beforeEach(() => {
+    repository = {
+      watchEvents: vi.fn(),
+      createEvent: vi.fn(),
+      deleteEvent: vi.fn(),
+      watchSetup: vi.fn((_event, onSetup, onError) => {
+        emitSetup = onSetup;
+        emitError = onError;
+        onSetup(null);
+        return () => {};
+      }),
+      saveSetup: vi.fn(async () => 1),
+    };
+    TestBed.configureTestingModule({
+      imports: [EventTeams],
+      providers: [{ provide: TOURNAMENT_EVENTS_REPOSITORY, useValue: repository }],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function create() {
+    const fixture = TestBed.createComponent(EventTeams);
+    fixture.componentRef.setInput('event', event);
+    fixture.detectChanges();
+    return fixture;
+  }
+
+  function nameTeam(fixture: ReturnType<typeof create>, index: number, name: string) {
+    const input = fixture.nativeElement.querySelector(`#team-${index}`) as HTMLInputElement;
+    input.value = name;
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  function assign(fixture: ReturnType<typeof create>, index: number, group: string) {
+    const select = fixture.nativeElement.querySelectorAll('select')[index] as HTMLSelectElement;
+    select.value = group;
+    select.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+  }
+
+  it('displays six teams and eight places and automatically saves manual assignments', async () => {
+    const fixture = create();
+    vi.useFakeTimers();
+    expect(fixture.nativeElement.querySelectorAll('.team-row')).toHaveLength(6);
+    expect(fixture.nativeElement.querySelectorAll('.group')).toHaveLength(2);
+    expect(fixture.nativeElement.querySelectorAll('.group li')).toHaveLength(8);
+    nameTeam(fixture, 0, '  A  ');
+    nameTeam(fixture, 1, 'B');
+    assign(fixture, 0, '2');
+    expect(fixture.nativeElement.querySelectorAll('.group')[1].textContent).toContain('A');
+    expect(fixture.nativeElement.querySelectorAll('.group')[0].textContent).not.toContain('B');
+    expect(fixture.nativeElement.querySelector('button')).toBeNull();
+    await vi.advanceTimersByTimeAsync(600);
+    fixture.detectChanges();
+    expect(repository.saveSetup).toHaveBeenCalledWith(
+      event,
+      [
+        { name: 'A', group: 2 },
+        { name: 'B', group: null },
+        ...Array.from({ length: 4 }, () => ({ name: '', group: null })),
+      ],
+      0,
+    );
+    expect(fixture.nativeElement.textContent).not.toContain('Modifications non enregistrées');
+    fixture.destroy();
+  });
+
+  it('prevents assigning a fifth team to a full group', () => {
+    const fixture = create();
+    for (let index = 0; index < 5; index++) nameTeam(fixture, index, `T${index}`);
+    for (let index = 0; index < 4; index++) assign(fixture, index, '1');
+    const fifth = fixture.nativeElement.querySelectorAll('select')[4] as HTMLSelectElement;
+    expect(fifth.querySelector<HTMLOptionElement>('option[value="1"]')?.disabled).toBe(true);
+    assign(fixture, 4, '1');
+    expect(fixture.nativeElement.querySelectorAll('.group')[0].textContent).not.toContain('T4');
+  });
+
+  it('preserves a draft on a concurrent update until the user confirms a reload', () => {
+    const fixture = create();
+    nameTeam(fixture, 0, 'Brouillon');
+    emitSetup({
+      revision: 1,
+      teams: [
+        { name: 'Autre', group: 1 },
+        ...Array.from({ length: 5 }, () => ({ name: '', group: null })),
+      ],
+    });
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
+      'Brouillon',
+    );
+    expect(fixture.nativeElement.textContent).toContain('modifiées ailleurs');
+    vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
+    (fixture.nativeElement.querySelector('button') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
+      'Autre',
+    );
+  });
+
+  it('reports a transaction conflict without discarding the draft', async () => {
+    vi.mocked(repository.saveSetup).mockRejectedValue(new EventSetupConflictError());
+    const fixture = create();
+    nameTeam(fixture, 0, 'Brouillon');
+    await fixture.componentInstance.flush();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('modifiées ailleurs');
+    expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
+      'Brouillon',
+    );
+  });
+
+  it('preserves a newer remote snapshot that arrives before a save resolves', async () => {
+    let finishSave!: (revision: number) => void;
+    vi.mocked(repository.saveSetup).mockReturnValue(
+      new Promise((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    const fixture = create();
+    nameTeam(fixture, 0, 'Local');
+    const saving = fixture.componentInstance.flush();
+    emitSetup({
+      revision: 2,
+      teams: [
+        { name: 'Plus récent', group: null },
+        ...Array.from({ length: 5 }, () => ({ name: '', group: null })),
+      ],
+    });
+    finishSave(1);
+    await saving;
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
+      'Plus récent',
+    );
+  });
+
+  it('shows a loading failure without hiding an existing draft', async () => {
+    const fixture = create();
+    nameTeam(fixture, 0, 'Brouillon');
+    emitError(new Error('permission-denied'));
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Impossible de charger les équipes');
+    expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
+      'Brouillon',
+    );
+    expect(await fixture.componentInstance.flush()).toBe(false);
+  });
+
+  it('queues edits made during a save and flushes before navigation', async () => {
+    let finishSave!: (revision: number) => void;
+    vi.mocked(repository.saveSetup)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishSave = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(2);
+    const fixture = create();
+    nameTeam(fixture, 0, 'Premier');
+    const saving = fixture.componentInstance.flush();
+    nameTeam(fixture, 1, 'Second');
+    expect((fixture.nativeElement.querySelector('#team-1') as HTMLInputElement).disabled).toBe(
+      false,
+    );
+    finishSave(1);
+    expect(await saving).toBe(true);
+    expect(repository.saveSetup).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(repository.saveSetup).mock.calls[1][1][1].name).toBe('Second');
+    expect(vi.mocked(repository.saveSetup).mock.calls[1][2]).toBe(1);
+    fixture.destroy();
+  });
+
+  it('keeps later edits when a newer remote revision arrives during a save', async () => {
+    let finishSave!: (revision: number) => void;
+    vi.mocked(repository.saveSetup).mockReturnValue(
+      new Promise((resolve) => {
+        finishSave = resolve;
+      }),
+    );
+    const fixture = create();
+    nameTeam(fixture, 0, 'Premier');
+    const saving = fixture.componentInstance.flush();
+    nameTeam(fixture, 1, 'Brouillon');
+    emitSetup({
+      revision: 2,
+      teams: [
+        { name: 'Autre', group: null },
+        ...Array.from({ length: 5 }, () => ({ name: '', group: null })),
+      ],
+    });
+    finishSave(1);
+    expect(await saving).toBe(false);
+    fixture.detectChanges();
+    expect((fixture.nativeElement.querySelector('#team-1') as HTMLInputElement).value).toBe(
+      'Brouillon',
+    );
+    expect(fixture.nativeElement.textContent).toContain('modifiées ailleurs');
+    expect(repository.saveSetup).toHaveBeenCalledOnce();
+    fixture.destroy();
+  });
+
+  it('warns before unloading a page with unsaved edits', () => {
+    const fixture = create();
+    nameTeam(fixture, 0, 'Brouillon');
+    const event = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    fixture.destroy();
+  });
+
+  it('keeps unsaved input visible after an automatic save failure and retries', async () => {
+    vi.mocked(repository.saveSetup)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce(1);
+    const fixture = create();
+    nameTeam(fixture, 0, 'Brouillon');
+    expect(await fixture.componentInstance.flush()).toBe(false);
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).toContain('Impossible d’enregistrer');
+    expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
+      'Brouillon',
+    );
+    (fixture.nativeElement.querySelector('button') as HTMLButtonElement).click();
+    await fixture.whenStable();
+    expect(repository.saveSetup).toHaveBeenCalledTimes(2);
+    fixture.destroy();
+  });
+
+  it('does not let an earlier event save interfere after switching events', async () => {
+    let finishOldSave!: (revision: number) => void;
+    vi.mocked(repository.saveSetup)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishOldSave = resolve;
+        }),
+      )
+      .mockResolvedValueOnce(1);
+    const fixture = create();
+    nameTeam(fixture, 0, 'Ancien');
+    const oldSave = fixture.componentInstance.flush();
+
+    const nextEvent = { id: 'event-2', name: 'Autre', teamCount: 6 };
+    fixture.componentRef.setInput('event', nextEvent);
+    fixture.detectChanges();
+    nameTeam(fixture, 0, 'Nouveau');
+    expect(await fixture.componentInstance.flush()).toBe(true);
+    finishOldSave(1);
+    expect(await oldSave).toBe(false);
+    expect(repository.saveSetup).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(repository.saveSetup).mock.calls[1][0]).toEqual(nextEvent);
+    expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
+      'Nouveau',
+    );
+    fixture.destroy();
+  });
+});

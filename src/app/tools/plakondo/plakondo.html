@@ -1,47 +1,41 @@
 <section class="plakondo-page">
-  <a class="back-link" routerLink="/">← Retour au portail</a>
-
-  <header class="tool-heading">
-    <p class="eyebrow">Outil de tournoi</p>
-    <h1>Plakondo</h1>
-    <p class="intro">
-      Organisez vos événements sportifs, des premières équipes jusqu’aux résultats.
-    </p>
-  </header>
-
-  <section class="setup-note" aria-labelledby="setup-title">
-    <span class="note-icon" aria-hidden="true">✳</span>
-    <div>
-      <h2 id="setup-title">Règles de la poule validées</h2>
-      <p>
-        Quatre équipes se rencontrent chacune une fois. Les scores vont de 0 à 13, sans match nul ;
-        le vainqueur qui atteint 13 points reçoit un bonus. Le classement départage d’abord par
-        victoires, bonus, points concédés lors des victoires (le moins possible), total des points,
-        puis nom de l’équipe.
-      </p>
-    </div>
-  </section>
-
-  <p class="storage-note">
-    La création et la gestion des événements seront activées après la mise en place de Firebase.
-    Aucune donnée de tournoi n’est enregistrée pour le moment.
-  </p>
-
-  <section class="features" aria-label="Fonctionnalités prévues">
-    <article class="feature-card">
-      <span class="feature-index">01</span>
-      <h2>Événements</h2>
-      <p>Créer un tournoi et retrouver ses informations au même endroit.</p>
-    </article>
-    <article class="feature-card">
-      <span class="feature-index">02</span>
-      <h2>Poules et matchs</h2>
-      <p>Répartir les équipes et suivre les rencontres de chaque poule.</p>
-    </article>
-    <article class="feature-card">
-      <span class="feature-index">03</span>
-      <h2>Résultats</h2>
-      <p>Saisir les scores et afficher des classements selon les règles retenues.</p>
-    </article>
-  </section>
+  <app-events-page
+    [events]="events()"
+    [creating]="creating()"
+    [loading]="store.loading()"
+    [error]="store.error()"
+    [canRemove]="true"
+    [removing]="isDeleting()"
+    [(query)]="searchTerm"
+    (create)="startCreating()"
+    (remove)="removeEvent($event)"
+  >
+    @if (creating()) {
+      <app-event-creation
+        [description]="text().description"
+        [nameValue]="eventName()"
+        [nameMaxLength]="nameMaxLength"
+        [saving]="isSaving()"
+        [submitDisabled]="!validEvent()"
+        (nameChange)="eventName.set($event)"
+        (cancel)="cancelCreating()"
+        (save)="createEvent()"
+      >
+        <label class="field-label" for="team-count">{{ text().teams }}</label>
+        <input
+          #countInput
+          id="team-count"
+          name="teamCount"
+          type="number"
+          min="1"
+          step="1"
+          required
+          aria-describedby="team-count-hint"
+          [disabled]="isSaving()"
+          (input)="updateTeamCount(countInput)"
+        />
+        <p class="field-hint" id="team-count-hint">{{ text().teamHint }}</p>
+      </app-event-creation>
+    }
+  </app-events-page>
 </section>

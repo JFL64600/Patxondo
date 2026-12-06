@@ -1,0 +1,95 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function eventPath(eventId) {
+      return /databases/$(database)/documents/events/$(eventId);
+    }
+
+    function setupPath(eventId) {
+      return /databases/$(database)/documents/events/$(eventId)/setup/current;
+    }
+
+    function nameKey(name) {
+      let normalized = name.lower()
+        .replace('À', 'à').replace('Á', 'á').replace('Â', 'â').replace('Ä', 'ä')
+        .replace('Ç', 'ç').replace('È', 'è').replace('É', 'é').replace('Ê', 'ê')
+        .replace('Ë', 'ë').replace('Ì', 'ì').replace('Í', 'í').replace('Î', 'î')
+        .replace('Ï', 'ï').replace('Ñ', 'ñ').replace('Ò', 'ò').replace('Ó', 'ó')
+        .replace('Ô', 'ô').replace('Ö', 'ö').replace('Ù', 'ù').replace('Ú', 'ú')
+        .replace('Û', 'û').replace('Ü', 'ü').replace('Ÿ', 'ÿ').replace('Œ', 'œ');
+      return 'n-' + normalized.replace('%', '%25').replace('/', '%2F');
+    }
+
+    function namePath(name) {
+      let key = nameKey(name);
+      return /databases/$(database)/documents/event-names/$(key);
+    }
+
+    function isGuid(eventId) {
+      return eventId.matches('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}');
+    }
+
+    match /events/{eventId} {
+      allow read: if true;
+      allow create: if
+        isGuid(eventId) &&
+        request.resource.data.keys().hasAll(['name', 'teamCount']) &&
+        request.resource.data.keys().hasOnly(['name', 'teamCount']) &&
+        request.resource.data.name is string &&
+        request.resource.data.name == request.resource.data.name.trim() &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 80 &&
+        request.resource.data.teamCount is int &&
+        request.resource.data.teamCount > 0 &&
+        !exists(namePath(request.resource.data.name)) &&
+        getAfter(namePath(request.resource.data.name)).data.eventId == eventId &&
+        getAfter(setupPath(eventId)).data.revision == 1;
+      allow delete: if
+        resource.data.name is string &&
+        !existsAfter(setupPath(eventId)) &&
+        (
+          !exists(namePath(resource.data.name)) ||
+          (
+            get(namePath(resource.data.name)).data.eventId == eventId &&
+            !existsAfter(namePath(resource.data.name))
+          )
+        );
+      allow update: if false;
+
+      match /setup/current {
+        function validSetup() {
+          return existsAfter(eventPath(eventId)) &&
+            request.resource.data.keys().hasAll(['revision', 'teams']) &&
+            request.resource.data.keys().hasOnly(['revision', 'teams']) &&
+            request.resource.data.revision is int &&
+            request.resource.data.revision <= 9007199254740991 &&
+            request.resource.data.teams is list &&
+            request.resource.data.teams.size() == getAfter(eventPath(eventId)).data.teamCount;
+        }
+
+        allow read: if exists(eventPath(eventId));
+        allow create: if validSetup() && request.resource.data.revision == 1;
+        allow update: if validSetup() && request.resource.data.revision == resource.data.revision + 1;
+        allow delete: if exists(eventPath(eventId)) && !existsAfter(eventPath(eventId));
+      }
+    }
+
+    match /event-names/{key} {
+      allow get: if true;
+      allow create: if
+        request.resource.data.keys().hasAll(['eventId']) &&
+        request.resource.data.keys().hasOnly(['eventId']) &&
+        request.resource.data.eventId is string &&
+        isGuid(request.resource.data.eventId) &&
+        !exists(eventPath(request.resource.data.eventId)) &&
+        key == nameKey(getAfter(eventPath(request.resource.data.eventId)).data.name);
+      allow delete: if
+        resource.data.eventId is string &&
+        exists(eventPath(resource.data.eventId)) &&
+        key == nameKey(get(eventPath(resource.data.eventId)).data.name) &&
+        !existsAfter(eventPath(resource.data.eventId));
+      allow list, update: if false;
+    }
+  }
+}

@@ -1,0 +1,199 @@
+import { computed, inject, Injectable, signal, untracked } from '@angular/core';
+import {
+  createEmptyTeams,
+  createEventGroups,
+  isGroupFull,
+  type EventTeam,
+  type EventTeamSetup,
+} from '../tournament/event-teams';
+import {
+  EventSetupConflictError,
+  TOURNAMENT_EVENTS_REPOSITORY,
+  type TournamentEvent,
+} from './tournament-events.repository';
+
+@Injectable()
+export class EventTeamsStore {
+  private readonly repository = inject(TOURNAMENT_EVENTS_REPOSITORY);
+  private readonly event = signal<TournamentEvent | null>(null);
+  readonly teams = signal<readonly EventTeam[]>([]);
+  readonly loading = signal(true);
+  readonly loaded = signal(false);
+  readonly loadError = signal(false);
+  readonly saveError = signal(false);
+  readonly dirty = signal(false);
+  readonly saving = signal(false);
+  private readonly serverSetup = signal<EventTeamSetup | null>(null);
+  private readonly baseRevision = signal(0);
+  private readonly saveConflict = signal(false);
+  private saveTimer: ReturnType<typeof setTimeout> | null = null;
+  private pendingSave: Promise<void> | null = null;
+  private editVersion = 0;
+  private generation = 0;
+  readonly conflict = computed(
+    () =>
+      this.saveConflict() ||
+      (!this.saving() &&
+        this.dirty() &&
+        (this.serverSetup()?.revision ?? 0) !== this.baseRevision()),
+  );
+  readonly canReload = computed(() => (this.serverSetup()?.revision ?? 0) !== this.baseRevision());
+  readonly groups = computed(() => {
+    const event = this.event();
+    return event
+      ? createEventGroups(
+          this.teams().map((team) => ({ ...team, name: team.name.trim() })),
+          event.teamCount,
+        )
+      : [];
+  });
+
+  connect(event: TournamentEvent): () => void {
+    const generation = ++this.generation;
+    this.event.set(event);
+    this.loading.set(true);
+    this.loaded.set(false);
+    this.loadError.set(false);
+    this.saveError.set(false);
+    this.saveConflict.set(false);
+    this.dirty.set(false);
+    this.saving.set(false);
+    this.baseRevision.set(0);
+    this.editVersion = 0;
+    this.pendingSave = null;
+    this.serverSetup.set(null);
+    this.teams.set([]);
+    const unsubscribe = this.repository.watchSetup(
+      event,
+      (setup) =>
+        untracked(() => {
+          if (generation !== this.generation) return;
+          const first = !this.loaded();
+          const revision = setup?.revision ?? 0;
+          if (revision < this.baseRevision()) return;
+          this.serverSetup.set(setup);
+          this.loading.set(false);
+          this.loaded.set(true);
+          this.loadError.set(false);
+          if (!this.dirty() && (first || revision !== this.baseRevision())) {
+            this.applySetup(setup, event.teamCount);
+          }
+        }),
+      () =>
+        untracked(() => {
+          if (generation !== this.generation) return;
+          this.loading.set(false);
+          this.loadError.set(true);
+        }),
+    );
+    return () => {
+      this.clearTimer();
+      this.generation++;
+      unsubscribe();
+    };
+  }
+
+  setName(index: number, name: string): void {
+    this.updateTeam(index, (team) => ({ name, group: name.trim() ? team.group : null }));
+  }
+
+  setGroup(index: number, group: number | null): void {
+    if (group !== null) {
+      const target = this.groups().find((item) => item.number === group);
+      if (
+        !target ||
+        !this.teams()[index].name.trim() ||
+        (this.teams()[index].group !== group && isGroupFull(target.slots))
+      )
+        return;
+    }
+    this.updateTeam(index, (team) => ({ ...team, group }));
+  }
+
+  async flush(): Promise<boolean> {
+    const generation = this.generation;
+    this.clearTimer();
+    while (this.dirty() || this.pendingSave) {
+      if (
+        generation !== this.generation ||
+        this.conflict() ||
+        this.loadError() ||
+        this.saveError()
+      ) {
+        return false;
+      }
+      if (!this.pendingSave) this.pendingSave = this.saveOnce();
+      const pending = this.pendingSave;
+      await pending;
+      if (this.pendingSave === pending) this.pendingSave = null;
+    }
+    return generation === this.generation;
+  }
+
+  retry(): void {
+    this.saveError.set(false);
+    void this.flush();
+  }
+
+  reload(): void {
+    const event = this.event();
+    if (!event || !this.canReload() || this.saving()) return;
+    this.clearTimer();
+    this.applySetup(this.serverSetup(), event.teamCount);
+    this.saveConflict.set(false);
+    this.saveError.set(false);
+  }
+
+  private async saveOnce(): Promise<void> {
+    const generation = this.generation;
+    const event = this.event();
+    if (!event) throw new Error('Cannot save teams without an event.');
+    const teams = this.teams().map((team) => ({ ...team, name: team.name.trim() }));
+    const editVersion = this.editVersion;
+    this.saving.set(true);
+    try {
+      const revision = await this.repository.saveSetup(event, teams, this.baseRevision());
+      if (generation !== this.generation) return;
+      const observed = this.serverSetup();
+      this.baseRevision.set(revision);
+      if (observed && observed.revision > revision && this.editVersion === editVersion) {
+        this.applySetup(observed, event.teamCount);
+      } else {
+        if (!observed || observed.revision <= revision) this.serverSetup.set({ revision, teams });
+        this.dirty.set(this.editVersion !== editVersion);
+      }
+      this.saveConflict.set(false);
+    } catch (error) {
+      if (generation !== this.generation) return;
+      if (error instanceof EventSetupConflictError) this.saveConflict.set(true);
+      else this.saveError.set(true);
+    } finally {
+      if (generation === this.generation) this.saving.set(false);
+    }
+  }
+
+  private applySetup(setup: EventTeamSetup | null, teamCount: number): void {
+    this.teams.set(setup?.teams ?? createEmptyTeams(teamCount));
+    this.baseRevision.set(setup?.revision ?? 0);
+    this.dirty.set(false);
+  }
+
+  private updateTeam(index: number, update: (team: EventTeam) => EventTeam): void {
+    this.teams.update((teams) =>
+      teams.map((team, current) => (current === index ? update(team) : team)),
+    );
+    this.dirty.set(true);
+    this.editVersion++;
+    this.saveError.set(false);
+    this.clearTimer();
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = null;
+      void this.flush();
+    }, 600);
+  }
+
+  private clearTimer(): void {
+    if (this.saveTimer !== null) clearTimeout(this.saveTimer);
+    this.saveTimer = null;
+  }
+}

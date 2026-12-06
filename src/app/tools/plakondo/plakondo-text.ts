@@ -1,0 +1,107 @@
+import type { Language } from '../../core/preferences/language.service';
+
+export const PLAKONDO_TEXT: Record<
+  Language,
+  {
+    description: string;
+    teams: string;
+    team: string;
+    teamsPlural: string;
+    teamHint: string;
+    confirmDelete: (name: string) => string;
+    loading: string;
+    missing: string;
+    loadError: string;
+    invalidEvent: string;
+    duplicateEvent: string;
+    createError: string;
+    deleteError: string;
+    teamList: string;
+    teamName: (number: number) => string;
+    group: (number: number) => string;
+    unassigned: string;
+    emptySlot: string;
+    groups: string;
+    savingTeams: string;
+    setupLoading: string;
+    setupLoadError: string;
+    setupSaveError: string;
+    setupConflict: string;
+    reloadTeams: string;
+    confirmReloadTeams: string;
+    unsavedTeams: string;
+    retrySave: string;
+    confirmLeave: string;
+  }
+> = {
+  fr: {
+    description: 'Choisissez un nom et le nombre d’équipes.',
+    teams: 'Nombre d’équipes',
+    team: 'équipe',
+    teamsPlural: 'équipes',
+    teamHint: 'Saisissez un nombre entier supérieur à zéro.',
+    confirmDelete: (name) => `Supprimer l’événement « ${name} » ?`,
+    loading: 'Chargement de l’événement…',
+    missing: 'Événement introuvable.',
+    loadError: 'Impossible de charger les événements. Vérifiez la connexion à Firebase.',
+    invalidEvent: 'Saisissez un nom et un nombre entier positif d’équipes.',
+    duplicateEvent: 'Un événement porte déjà ce nom.',
+    createError:
+      'Impossible de créer l’événement. Vérifiez la connexion à Firebase et les règles Firestore.',
+    deleteError:
+      'Impossible de supprimer l’événement. Vérifiez la connexion à Firebase et les règles Firestore.',
+    teamList: 'Équipes',
+    teamName: (number) => `Équipe ${number}`,
+    group: (number) => `Poule ${number}`,
+    unassigned: 'Non affectée',
+    emptySlot: 'Place libre',
+    groups: 'Poules',
+    savingTeams: 'Enregistrement…',
+    setupLoading: 'Chargement des équipes…',
+    setupLoadError:
+      'Impossible de charger les équipes. Vérifiez la connexion à Firebase et les règles Firestore.',
+    setupSaveError:
+      'Impossible d’enregistrer les équipes. Vérifiez la connexion à Firebase et les règles Firestore.',
+    setupConflict: 'Les équipes ont été modifiées ailleurs. Rechargez-les avant d’enregistrer.',
+    reloadTeams: 'Recharger les équipes',
+    confirmReloadTeams: 'Recharger les équipes et abandonner vos modifications non enregistrées ?',
+    unsavedTeams: 'Modifications non enregistrées',
+    retrySave: 'Réessayer',
+    confirmLeave: 'Les modifications ne sont pas enregistrées. Quitter et les abandonner ?',
+  },
+  eu: {
+    description: 'Aukeratu izena eta talde kopurua.',
+    teams: 'Talde kopurua',
+    team: 'talde',
+    teamsPlural: 'talde',
+    teamHint: 'Sartu zero baino handiagoa den zenbaki oso bat.',
+    confirmDelete: (name) => `"${name}" ekitaldia ezabatu?`,
+    loading: 'Ekitaldia kargatzen…',
+    missing: 'Ez da ekitaldia aurkitu.',
+    loadError: 'Ezin dira ekitaldiak kargatu. Egiaztatu Firebase-rako konexioa.',
+    invalidEvent: 'Sartu izen bat eta talde kopuru oso positibo bat.',
+    duplicateEvent: 'Izen bereko ekitaldi bat badago jada.',
+    createError:
+      'Ezin da ekitaldia sortu. Egiaztatu Firebase-rako konexioa eta Firestore-ren arauak.',
+    deleteError:
+      'Ezin da ekitaldia ezabatu. Egiaztatu Firebase-rako konexioa eta Firestore-ren arauak.',
+    teamList: 'Taldeak',
+    teamName: (number) => `${number}. taldea`,
+    group: (number) => `${number}. multzoa`,
+    unassigned: 'Esleitu gabe',
+    emptySlot: 'Leku hutsa',
+    groups: 'Multzoak',
+    savingTeams: 'Gordetzen…',
+    setupLoading: 'Taldeak kargatzen…',
+    setupLoadError:
+      'Ezin dira taldeak kargatu. Egiaztatu Firebase-rako konexioa eta Firestore-ren arauak.',
+    setupSaveError:
+      'Ezin dira taldeak gorde. Egiaztatu Firebase-rako konexioa eta Firestore-ren arauak.',
+    setupConflict: 'Taldeak beste nonbait aldatu dira. Kargatu berriz gorde aurretik.',
+    reloadTeams: 'Kargatu taldeak berriz',
+    confirmReloadTeams: 'Taldeak berriz kargatu eta gorde gabeko aldaketak baztertu?',
+    unsavedTeams: 'Gorde gabeko aldaketak',
+    retrySave: 'Saiatu berriro',
+    confirmLeave: 'Aldaketak ez dira gorde. Irten eta aldaketak baztertu?',
+  },
+};
