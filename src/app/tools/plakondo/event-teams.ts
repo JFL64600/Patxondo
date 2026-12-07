@@ -61,10 +61,13 @@ import { PLAKONDO_TEXT } from './plakondo-text';
           <div class="team-list">
             @for (team of state.teams(); track $index; let index = $index) {
               <div class="team-row">
-                <label [for]="'team-' + index">{{ text().teamName(index + 1) }}</label>
+                <label class="visually-hidden" [for]="'team-' + index">
+                  {{ text().teamName(index + 1) }}
+                </label>
                 <input
                   [id]="'team-' + index"
                   [value]="team.name"
+                  [placeholder]="text().teamName(index + 1)"
                   [attr.maxlength]="teamNameMaxLength"
                   (input)="setName(index, $event)"
                   (blur)="flush()"
@@ -74,16 +77,21 @@ import { PLAKONDO_TEXT } from './plakondo-text';
                   [disabled]="!team.name.trim()"
                   (change)="setGroup(index, $event)"
                 >
-                  <option value="" [selected]="team.group === null">
-                    {{ text().unassigned }}
+                  <option
+                    value=""
+                    [attr.aria-label]="text().unassigned"
+                    [selected]="team.group === null"
+                  >
+                    —
                   </option>
                   @for (group of state.groups(); track group.number) {
                     <option
                       [value]="group.number"
+                      [attr.aria-label]="text().group(group.number)"
                       [selected]="team.group === group.number"
                       [disabled]="group.number !== team.group && isFull(group.slots)"
                     >
-                      {{ text().group(group.number) }}
+                      {{ group.number }}
                     </option>
                   }
                 </select>
@@ -133,20 +141,54 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       display: block;
     }
     .event-detail {
+      container-type: inline-size;
       padding: 1.5rem;
       border: 1px solid var(--line);
       border-radius: 0.9rem;
       background: var(--surface);
     }
-    .team-list {
+    .team-list,
+    .groups {
       display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .team-list {
       gap: 0.75rem;
+    }
+    @container (min-width: 36rem) {
+      .team-list,
+      .groups {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    @container (min-width: 54rem) {
+      .team-list,
+      .groups {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @container (min-width: 72rem) {
+      .team-list,
+      .groups {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
     }
     .team-row {
       display: grid;
-      grid-template-columns: minmax(5rem, auto) minmax(0, 1fr) minmax(8rem, 12rem);
-      gap: 0.75rem;
-      align-items: center;
+      grid-template-columns: minmax(0, 1fr) 3.75rem;
+      gap: 0.5rem;
+      align-items: stretch;
+    }
+    .visually-hidden {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      padding: 0;
+      margin: -1px;
+      overflow: hidden;
+      clip: rect(0, 0, 0, 0);
+      white-space: nowrap;
+      border: 0;
     }
     input,
     select,
@@ -157,6 +199,14 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       border-radius: 0.4rem;
       background: var(--surface);
       color: inherit;
+    }
+    .team-row input,
+    .team-row select {
+      min-width: 0;
+      min-height: 2.75rem;
+    }
+    .team-row select {
+      padding-inline: 0.5rem;
     }
     button {
       cursor: pointer;
@@ -190,8 +240,6 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       color: var(--muted);
     }
     .groups {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
       gap: 1rem;
     }
     .group {
@@ -214,12 +262,6 @@ import { PLAKONDO_TEXT } from './plakondo-text';
     }
     [role='alert'] {
       color: var(--accent-strong);
-    }
-    @media (max-width: 36rem) {
-      .team-row {
-        grid-template-columns: 1fr;
-        gap: 0.3rem;
-      }
     }
   `,
 })

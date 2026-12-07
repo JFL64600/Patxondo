@@ -30,7 +30,8 @@ additional tool-specific fields.
 The portal's restrained layout is inspired by Gaia. Its default brick-red palette is based on the
 Patxondo SVG supplied for the project.
 The header offers French and Basque language selection and switches between the default light theme
-and a Gaia-inspired dark theme. Both choices are saved in browser local storage.
+and a Gaia-inspired dark theme. Its content aligns with the event workspace on wide screens. Both
+choices are saved in browser local storage.
 
 ## Firebase
 
@@ -41,8 +42,10 @@ and case for ASCII and common French and Basque accented letters: an atomic tran
 each name in `event-names` before creating the event.
 Deleting an event after confirmation removes its reservation in the same transaction, allowing
 the name to be reused.
-On the event detail, tabs sit above the content panel. The **Équipes** tab lets users enter names
-and assign teams manually.
+On the event detail, the workspace expands to 100 rem on wide screens, with tabs above the content
+panel. The **Équipes** and **Poules** tabs both adapt from one column on mobile to two, three or
+four columns depending on the available workspace width. The **Équipes** tab lets users enter names
+and assign teams manually; the assignment menu shows the group number or a dash for an unassigned team.
 New events accept between 1 and 64 teams. Existing events remain readable if they exceed this
 limit. The **Poules** tab shows `ceil(teamCount / 4)` groups with four places each; unfilled places
 are left blank. Team slots are created atomically with the event, and groups are derived from

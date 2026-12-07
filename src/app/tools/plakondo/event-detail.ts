@@ -26,7 +26,7 @@ import { EventTeams } from './event-teams';
   `,
   styles: `
     .event-page {
-      max-width: 60rem;
+      max-width: 100rem;
       margin: 0 auto;
       padding: 2rem;
     }

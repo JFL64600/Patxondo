@@ -35,7 +35,7 @@
   gap: 1rem 1.5rem;
   justify-content: space-between;
   min-height: 6rem;
-  padding: 1.5rem max(1.5rem, calc((100vw - 72rem) / 2));
+  padding: 1.5rem max(1.5rem, calc((100vw - 100rem) / 2));
   position: relative;
   width: 100%;
   z-index: 2;

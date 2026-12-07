@@ -71,6 +71,11 @@ describe('event team setup', () => {
     expect(teamsPanel.hidden).toBe(false);
     expect(groupsPanel.hidden).toBe(true);
     expect(teamsPanel.querySelectorAll('.team-row')).toHaveLength(6);
+    const firstTeamInput = teamsPanel.querySelector<HTMLInputElement>('#team-0');
+    expect(firstTeamInput?.placeholder).toBe('Équipe 1');
+    expect(teamsPanel.querySelector('label[for="team-0"]')?.classList).toContain(
+      'visually-hidden',
+    );
     nameTeam(fixture, 0, '  A  ');
     nameTeam(fixture, 1, 'B');
     assign(fixture, 0, '2');
@@ -122,7 +127,7 @@ describe('event team setup', () => {
     expect(teamsTab.getAttribute('aria-selected')).toBe('true');
   });
 
-  it('restores a persisted group selection in the assignment menu', () => {
+  it('restores a group selection and displays compact choices with accessible labels', () => {
     const fixture = create();
     emitSetup({
       revision: 1,
@@ -135,6 +140,12 @@ describe('event team setup', () => {
 
     const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
     expect(select.value).toBe('2');
+    expect(Array.from(select.options, (option) => option.text)).toEqual(['—', '1', '2']);
+    expect(Array.from(select.options, (option) => option.getAttribute('aria-label'))).toEqual([
+      'Non affectée',
+      'Poule 1',
+      'Poule 2',
+    ]);
   });
 
   it('prevents assigning a fifth team to a full group', () => {
