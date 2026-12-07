@@ -127,6 +127,15 @@ describe('Plakondo', () => {
     countInput.value = '4';
     countInput.dispatchEvent(new Event('input'));
     fixture.detectChanges();
+    countInput.value = '65';
+    countInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(countInput.max).toBe('64');
+    expect(submit.disabled).toBe(true);
+
+    countInput.value = '4';
+    countInput.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
     (fixture.nativeElement.querySelector('form') as HTMLFormElement).dispatchEvent(
       new Event('submit', { bubbles: true, cancelable: true }),
     );

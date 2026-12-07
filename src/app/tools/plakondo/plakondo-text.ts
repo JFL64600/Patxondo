@@ -16,11 +16,11 @@ export const PLAKONDO_TEXT: Record<
     duplicateEvent: string;
     createError: string;
     deleteError: string;
+    setupTabs: string;
     teamList: string;
     teamName: (number: number) => string;
     group: (number: number) => string;
     unassigned: string;
-    emptySlot: string;
     groups: string;
     savingTeams: string;
     setupLoading: string;
@@ -39,22 +39,22 @@ export const PLAKONDO_TEXT: Record<
     teams: 'Nombre d’équipes',
     team: 'équipe',
     teamsPlural: 'équipes',
-    teamHint: 'Saisissez un nombre entier supérieur à zéro.',
+    teamHint: 'Saisissez un nombre entier entre 1 et 64.',
     confirmDelete: (name) => `Supprimer l’événement « ${name} » ?`,
     loading: 'Chargement de l’événement…',
     missing: 'Événement introuvable.',
     loadError: 'Impossible de charger les événements. Vérifiez la connexion à Firebase.',
-    invalidEvent: 'Saisissez un nom et un nombre entier positif d’équipes.',
+    invalidEvent: 'Saisissez un nom et un nombre entier d’équipes entre 1 et 64.',
     duplicateEvent: 'Un événement porte déjà ce nom.',
     createError:
       'Impossible de créer l’événement. Vérifiez la connexion à Firebase et les règles Firestore.',
     deleteError:
       'Impossible de supprimer l’événement. Vérifiez la connexion à Firebase et les règles Firestore.',
+    setupTabs: 'Sections de l’événement',
     teamList: 'Équipes',
     teamName: (number) => `Équipe ${number}`,
     group: (number) => `Poule ${number}`,
     unassigned: 'Non affectée',
-    emptySlot: 'Place libre',
     groups: 'Poules',
     savingTeams: 'Enregistrement…',
     setupLoading: 'Chargement des équipes…',
@@ -74,22 +74,22 @@ export const PLAKONDO_TEXT: Record<
     teams: 'Talde kopurua',
     team: 'talde',
     teamsPlural: 'talde',
-    teamHint: 'Sartu zero baino handiagoa den zenbaki oso bat.',
+    teamHint: 'Sartu 1 eta 64 arteko talde kopuru oso bat.',
     confirmDelete: (name) => `"${name}" ekitaldia ezabatu?`,
     loading: 'Ekitaldia kargatzen…',
     missing: 'Ez da ekitaldia aurkitu.',
     loadError: 'Ezin dira ekitaldiak kargatu. Egiaztatu Firebase-rako konexioa.',
-    invalidEvent: 'Sartu izen bat eta talde kopuru oso positibo bat.',
+    invalidEvent: 'Sartu izen bat eta 1 eta 64 arteko talde kopuru oso bat.',
     duplicateEvent: 'Izen bereko ekitaldi bat badago jada.',
     createError:
       'Ezin da ekitaldia sortu. Egiaztatu Firebase-rako konexioa eta Firestore-ren arauak.',
     deleteError:
       'Ezin da ekitaldia ezabatu. Egiaztatu Firebase-rako konexioa eta Firestore-ren arauak.',
+    setupTabs: 'Ekitaldiaren atalak',
     teamList: 'Taldeak',
     teamName: (number) => `${number}. taldea`,
     group: (number) => `${number}. multzoa`,
     unassigned: 'Esleitu gabe',
-    emptySlot: 'Leku hutsa',
     groups: 'Multzoak',
     savingTeams: 'Gordetzen…',
     setupLoading: 'Taldeak kargatzen…',

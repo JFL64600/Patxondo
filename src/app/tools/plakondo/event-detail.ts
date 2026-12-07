@@ -14,9 +14,7 @@ import { EventTeams } from './event-teams';
   template: `
     <section class="event-page">
       @if (event(); as current) {
-        <section class="event-detail">
-          <app-event-teams [event]="current" />
-        </section>
+        <app-event-teams [event]="current" />
       } @else if (store.loading()) {
         <p role="status">{{ text().loading }}</p>
       } @else if (store.error(); as error) {
@@ -31,12 +29,6 @@ import { EventTeams } from './event-teams';
       max-width: 60rem;
       margin: 0 auto;
       padding: 2rem;
-    }
-    .event-detail {
-      padding: 1.5rem;
-      border: 1px solid var(--line);
-      border-radius: 0.9rem;
-      background: var(--surface);
     }
     @media (max-width: 36rem) {
       .event-page {

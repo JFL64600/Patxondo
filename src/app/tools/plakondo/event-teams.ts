@@ -1,4 +1,15 @@
-import { Component, computed, effect, HostListener, inject, input, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  HostListener,
+  inject,
+  input,
+  signal,
+  untracked,
+  viewChildren,
+} from '@angular/core';
 import { LanguageService } from '../../core/preferences/language.service';
 import { EventTeamsStore } from './core/data/event-teams.store';
 import type { TournamentEvent } from './core/data/tournament-events.repository';
@@ -9,53 +20,100 @@ import { PLAKONDO_TEXT } from './plakondo-text';
   selector: 'app-event-teams',
   providers: [EventTeamsStore],
   template: `
-    @if (state.loading()) {
-      <p role="status">{{ text().setupLoading }}</p>
-    } @else if (state.loadError() && !state.loaded()) {
-      <p role="alert">{{ text().setupLoadError }}</p>
-    } @else {
-      @if (state.loadError()) {
+    @if (state.loaded()) {
+      <div
+        class="tabs"
+        role="tablist"
+        [attr.aria-label]="text().setupTabs"
+        (keydown)="onTabKeydown($event)"
+      >
+        @for (tab of tabs; track tab) {
+          <button
+            #tabButton
+            type="button"
+            role="tab"
+            [id]="'event-tab-' + tab"
+            [attr.aria-controls]="'event-panel-' + tab"
+            [attr.aria-selected]="activeTab() === tab"
+            [tabIndex]="activeTab() === tab ? 0 : -1"
+            (click)="activeTab.set(tab)"
+          >
+            {{ text()[tab] }}
+          </button>
+        }
+      </div>
+    }
+    <div class="event-detail">
+      @if (state.loading()) {
+        <p role="status">{{ text().setupLoading }}</p>
+      } @else if (state.loadError() && !state.loaded()) {
         <p role="alert">{{ text().setupLoadError }}</p>
-      }
-      <section class="setup-section" aria-labelledby="team-list-title">
-        <h2 id="team-list-title">{{ text().teamList }}</h2>
-        <div class="team-list">
-          @for (team of state.teams(); track $index; let index = $index) {
-            <div class="team-row">
-              <label [for]="'team-' + index">{{ text().teamName(index + 1) }}</label>
-              <input
-                [id]="'team-' + index"
-                [value]="team.name"
-                [attr.maxlength]="teamNameMaxLength"
-                (input)="setName(index, $event)"
-                (blur)="flush()"
-              />
-              <select
-                [attr.aria-label]="text().teamName(index + 1) + ' — ' + text().groups"
-                [value]="team.group ?? ''"
-                [disabled]="!team.name.trim()"
-                (change)="setGroup(index, $event)"
-              >
-                <option value="">{{ text().unassigned }}</option>
-                @for (group of state.groups(); track group.number) {
-                  <option
-                    [value]="group.number"
-                    [disabled]="group.number !== team.group && isFull(group.slots)"
-                  >
-                    {{ text().group(group.number) }}
+      } @else {
+        @if (state.loadError()) {
+          <p role="alert">{{ text().setupLoadError }}</p>
+        }
+        <section
+          id="event-panel-teamList"
+          role="tabpanel"
+          aria-labelledby="event-tab-teamList"
+          [hidden]="activeTab() !== 'teamList'"
+        >
+          <div class="team-list">
+            @for (team of state.teams(); track $index; let index = $index) {
+              <div class="team-row">
+                <label [for]="'team-' + index">{{ text().teamName(index + 1) }}</label>
+                <input
+                  [id]="'team-' + index"
+                  [value]="team.name"
+                  [attr.maxlength]="teamNameMaxLength"
+                  (input)="setName(index, $event)"
+                  (blur)="flush()"
+                />
+                <select
+                  [attr.aria-label]="text().teamName(index + 1) + ' — ' + text().groups"
+                  [disabled]="!team.name.trim()"
+                  (change)="setGroup(index, $event)"
+                >
+                  <option value="" [selected]="team.group === null">
+                    {{ text().unassigned }}
                   </option>
-                }
-              </select>
-            </div>
-          }
-        </div>
+                  @for (group of state.groups(); track group.number) {
+                    <option
+                      [value]="group.number"
+                      [selected]="team.group === group.number"
+                      [disabled]="group.number !== team.group && isFull(group.slots)"
+                    >
+                      {{ text().group(group.number) }}
+                    </option>
+                  }
+                </select>
+              </div>
+            }
+          </div>
+        </section>
+        <section
+          id="event-panel-groups"
+          role="tabpanel"
+          aria-labelledby="event-tab-groups"
+          tabindex="0"
+          [hidden]="activeTab() !== 'groups'"
+        >
+          <div class="groups">
+            @for (group of state.groups(); track group.number) {
+              <article class="group">
+                <h2>{{ text().group(group.number) }}</h2>
+                <ol>
+                  @for (slot of group.slots; track $index) {
+                    <li>{{ slot }}</li>
+                  }
+                </ol>
+              </article>
+            }
+          </div>
+        </section>
         @if (state.conflict()) {
           <p role="alert">{{ text().setupConflict }}</p>
-          <button
-            type="button"
-            [disabled]="state.saving() || !state.canReload()"
-            (click)="reload()"
-          >
+          <button type="button" [disabled]="state.saving() || !state.canReload()" (click)="reload()">
             {{ text().reloadTeams }}
           </button>
         } @else if (state.saveError()) {
@@ -67,33 +125,18 @@ import { PLAKONDO_TEXT } from './plakondo-text';
             {{ state.saving() ? text().savingTeams : text().unsavedTeams }}
           </p>
         }
-      </section>
-      <section class="setup-section" aria-labelledby="groups-title">
-        <h2 id="groups-title">{{ text().groups }}</h2>
-        <div class="groups">
-          @for (group of state.groups(); track group.number) {
-            <article class="group">
-              <h3>{{ text().group(group.number) }}</h3>
-              <ol>
-                @for (slot of group.slots; track $index) {
-                  <li [class.empty]="slot === null">{{ slot ?? text().emptySlot }}</li>
-                }
-              </ol>
-            </article>
-          }
-        </div>
-      </section>
-    }
+      }
+    </div>
   `,
   styles: `
-    .setup-section {
-      margin-top: 2rem;
+    :host {
+      display: block;
     }
-    .setup-section:first-of-type {
-      margin-top: 0;
-    }
-    h2 {
-      font-size: 1.15rem;
+    .event-detail {
+      padding: 1.5rem;
+      border: 1px solid var(--line);
+      border-radius: 0.9rem;
+      background: var(--surface);
     }
     .team-list {
       display: grid;
@@ -123,11 +166,27 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       cursor: default;
       opacity: 0.6;
     }
-    .save-status {
-      margin-top: 1rem;
+    .tabs {
+      display: flex;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      border-bottom: 1px solid var(--line);
+    }
+    .tabs button {
+      padding: 0.8rem 0.25rem;
+      border: 0;
+      border-bottom: 3px solid transparent;
+      border-radius: 0;
+      background: none;
       color: var(--muted);
     }
-    .empty {
+    .tabs button[aria-selected='true'] {
+      border-color: var(--accent-strong);
+      color: var(--accent-strong);
+      font-weight: 700;
+    }
+    .save-status {
+      margin-top: 1rem;
       color: var(--muted);
     }
     .groups {
@@ -140,7 +199,7 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       border-radius: 0.75rem;
       padding: 1rem;
     }
-    .group h3 {
+    .group h2 {
       margin: 0 0 0.75rem;
       font-size: 1rem;
     }
@@ -149,6 +208,7 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       padding-left: 1.5rem;
     }
     .group li {
+      min-height: calc(1lh + 0.5rem);
       padding: 0.25rem 0;
       overflow-wrap: anywhere;
     }
@@ -170,12 +230,16 @@ export class EventTeams {
   protected readonly text = computed(() => PLAKONDO_TEXT[this.language.language()]);
   protected readonly teamNameMaxLength = TEAM_NAME_MAX_LENGTH;
   protected readonly isFull = isGroupFull;
+  protected readonly tabs = ['teamList', 'groups'] as const;
+  protected readonly activeTab = signal<(typeof this.tabs)[number]>('teamList');
+  private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabButton');
   private readonly eventKey = computed(() => `${this.event().id}:${this.event().teamCount}`);
 
   constructor() {
     effect((onCleanup) => {
       this.eventKey();
       const event = untracked(() => this.event());
+      this.activeTab.set('teamList');
       onCleanup(untracked(() => this.state.connect(event)));
     });
   }
@@ -187,6 +251,31 @@ export class EventTeams {
   protected setGroup(index: number, event: Event): void {
     const value = (event.target as HTMLSelectElement).value;
     this.state.setGroup(index, value ? Number(value) : null);
+  }
+
+  protected onTabKeydown(event: KeyboardEvent): void {
+    const count = this.tabs.length;
+    const current = this.tabs.indexOf(this.activeTab());
+    let next: number;
+    switch (event.key) {
+      case 'ArrowLeft':
+        next = (current + count - 1) % count;
+        break;
+      case 'ArrowRight':
+        next = (current + 1) % count;
+        break;
+      case 'Home':
+        next = 0;
+        break;
+      case 'End':
+        next = count - 1;
+        break;
+      default:
+        return;
+    }
+    event.preventDefault();
+    this.activeTab.set(this.tabs[next]);
+    this.tabButtons()[next]?.nativeElement.focus();
   }
 
   @HostListener('window:beforeunload', ['$event'])

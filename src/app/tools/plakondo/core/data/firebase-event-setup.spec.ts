@@ -93,7 +93,19 @@ describe('Firestore team setup repository', () => {
     await expect(repository.createEvent({ name: 'Tournoi', teamCount: 0 })).rejects.toThrow(
       RangeError,
     );
+    await expect(repository.createEvent({ name: 'Trop grand', teamCount: 65 })).rejects.toThrow(
+      RangeError,
+    );
     expect(fake.writes).toEqual([]);
+  });
+
+  it('accepts 64 teams and creates all places in one setup', async () => {
+    const repository = TestBed.inject(FirebaseTournamentEventsRepository);
+    const created = await repository.createEvent({ name: 'Soixante-quatre', teamCount: 64 });
+    expect(fake.documents.get(`events/${created.id}/setup/current`)).toEqual({
+      revision: 1,
+      teams: Array.from({ length: 64 }, () => ({ name: '', group: null })),
+    });
   });
 
   it('saves and reads team assignments and rejects a stale revision', async () => {

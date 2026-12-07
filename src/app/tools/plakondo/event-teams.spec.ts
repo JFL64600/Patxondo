@@ -62,17 +62,35 @@ describe('event team setup', () => {
   it('displays six teams and eight places and automatically saves manual assignments', async () => {
     const fixture = create();
     vi.useFakeTimers();
-    expect(fixture.nativeElement.querySelectorAll('.team-row')).toHaveLength(6);
-    expect(fixture.nativeElement.querySelectorAll('.group')).toHaveLength(2);
-    expect(fixture.nativeElement.querySelectorAll('.group li')).toHaveLength(8);
+    const page: HTMLElement = fixture.nativeElement;
+    const [teamsTab, groupsTab] = page.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    const [teamsPanel, groupsPanel] = page.querySelectorAll<HTMLElement>('[role="tabpanel"]');
+    expect(teamsTab.textContent?.trim()).toBe('Équipes');
+    expect(groupsTab.textContent?.trim()).toBe('Poules');
+    expect(teamsTab.getAttribute('aria-selected')).toBe('true');
+    expect(teamsPanel.hidden).toBe(false);
+    expect(groupsPanel.hidden).toBe(true);
+    expect(teamsPanel.querySelectorAll('.team-row')).toHaveLength(6);
     nameTeam(fixture, 0, '  A  ');
     nameTeam(fixture, 1, 'B');
     assign(fixture, 0, '2');
-    expect(fixture.nativeElement.querySelectorAll('.group')[1].textContent).toContain('A');
-    expect(fixture.nativeElement.querySelectorAll('.group')[0].textContent).not.toContain('B');
-    expect(fixture.nativeElement.querySelector('button')).toBeNull();
-    await vi.advanceTimersByTimeAsync(600);
+    groupsTab.click();
     fixture.detectChanges();
+    expect(groupsTab.getAttribute('aria-selected')).toBe('true');
+    expect(groupsPanel.id).toBe(groupsTab.getAttribute('aria-controls'));
+    expect(groupsPanel.getAttribute('aria-labelledby')).toBe(groupsTab.id);
+    expect(teamsPanel.hidden).toBe(true);
+    expect(groupsPanel.hidden).toBe(false);
+    expect(groupsPanel.querySelectorAll('.group')).toHaveLength(2);
+    const slots = Array.from(groupsPanel.querySelectorAll('li'), (slot) =>
+      slot.textContent?.trim(),
+    );
+    expect(slots).toEqual(['', '', '', '', 'A', '', '', '']);
+    expect(page.querySelector('button:not([role="tab"])')).toBeNull();
+    await vi.advanceTimersByTimeAsync(600);
+    teamsTab.click();
+    fixture.detectChanges();
+    expect(teamsPanel.querySelector<HTMLInputElement>('#team-1')?.value).toBe('B');
     expect(repository.saveSetup).toHaveBeenCalledWith(
       event,
       [
@@ -84,6 +102,39 @@ describe('event team setup', () => {
     );
     expect(fixture.nativeElement.textContent).not.toContain('Modifications non enregistrées');
     fixture.destroy();
+  });
+
+  it('moves selection and focus between tabs by keyboard', () => {
+    const fixture = create();
+    const page: HTMLElement = fixture.nativeElement;
+    const [teamsTab, groupsTab] = page.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+    teamsTab.focus();
+    teamsTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(groupsTab);
+    expect(groupsTab.getAttribute('aria-selected')).toBe('true');
+    expect(groupsTab.tabIndex).toBe(0);
+    expect(teamsTab.tabIndex).toBe(-1);
+
+    groupsTab.dispatchEvent(new KeyboardEvent('keydown', { key: 'Home', bubbles: true }));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(teamsTab);
+    expect(teamsTab.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('restores a persisted group selection in the assignment menu', () => {
+    const fixture = create();
+    emitSetup({
+      revision: 1,
+      teams: [
+        { name: 'A', group: 2 },
+        ...Array.from({ length: 5 }, () => ({ name: '', group: null })),
+      ],
+    });
+    fixture.detectChanges();
+
+    const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
+    expect(select.value).toBe('2');
   });
 
   it('prevents assigning a fifth team to a full group', () => {
@@ -112,7 +163,7 @@ describe('event team setup', () => {
     );
     expect(fixture.nativeElement.textContent).toContain('modifiées ailleurs');
     vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
-    (fixture.nativeElement.querySelector('button') as HTMLButtonElement).click();
+    (fixture.nativeElement.querySelector('button:not([role="tab"])') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
       'Autre',
@@ -242,7 +293,7 @@ describe('event team setup', () => {
     expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
       'Brouillon',
     );
-    (fixture.nativeElement.querySelector('button') as HTMLButtonElement).click();
+    (fixture.nativeElement.querySelector('button:not([role="tab"])') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(repository.saveSetup).toHaveBeenCalledTimes(2);
     fixture.destroy();

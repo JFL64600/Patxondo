@@ -42,6 +42,7 @@ service cloud.firestore {
         request.resource.data.name.size() <= 80 &&
         request.resource.data.teamCount is int &&
         request.resource.data.teamCount > 0 &&
+        request.resource.data.teamCount <= 64 &&
         !exists(namePath(request.resource.data.name)) &&
         getAfter(namePath(request.resource.data.name)).data.eventId == eventId &&
         getAfter(setupPath(eventId)).data.revision == 1;

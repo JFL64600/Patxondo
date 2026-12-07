@@ -41,9 +41,12 @@ and case for ASCII and common French and Basque accented letters: an atomic tran
 each name in `event-names` before creating the event.
 Deleting an event after confirmation removes its reservation in the same transaction, allowing
 the name to be reused.
-The event detail lets users enter team names and manually assign each named team to a group.
-There are `ceil(teamCount / 4)` groups with four places each, including empty places. Team slots
-are created atomically with the event, and groups are derived from the team count. Edits are saved
+On the event detail, tabs sit above the content panel. The **Équipes** tab lets users enter names
+and assign teams manually.
+New events accept between 1 and 64 teams. Existing events remain readable if they exceed this
+limit. The **Poules** tab shows `ceil(teamCount / 4)` groups with four places each; unfilled places
+are left blank. Team slots are created atomically with the event, and groups are derived from
+the team count. Edits are saved
 automatically in `events/{id}/setup/current`; older events acquire a setup on their first edit.
 The save transaction checks a revision to prevent overwriting concurrent edits. Deleting an event
 also deletes its team setup atomically.
@@ -55,7 +58,8 @@ The page subscribes to the collection and displays events in name order. The web
 be treated as database access controls.
 
 Publish the rules in `firestore.rules` to the `default` database in the Firebase console; both
-collections and the atomic name reservation are required. The rules enforce uniqueness for events
+collections and the atomic name reservation are required. The rules limit new events to 64 teams
+and enforce uniqueness for events
 created through them, but the application does not enable authentication: anyone can read, create
 and delete events and modify team setups, so the rules are not suitable for protecting a public
 service against abuse. The application validates team names and group capacity; Firestore rules

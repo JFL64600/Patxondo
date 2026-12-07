@@ -1,7 +1,7 @@
 import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
 import { LanguageService } from '../../../../core/preferences/language.service';
 import { PLAKONDO_TEXT } from '../../plakondo-text';
-import { isValidEventName, isValidTeamCount } from '../tournament/event-validation';
+import { isValidEventName, isSupportedTeamCount } from '../tournament/event-validation';
 import {
   DuplicateTournamentEventError,
   TOURNAMENT_EVENTS_REPOSITORY,
@@ -44,7 +44,7 @@ export class TournamentEventsStore {
 
   async create(name: string, teamCount: number): Promise<TournamentEvent | null> {
     const normalizedName = name.trim();
-    if (!isValidEventName(normalizedName) || !isValidTeamCount(teamCount)) {
+    if (!isValidEventName(normalizedName) || !isSupportedTeamCount(teamCount)) {
       this.saveError.set('invalidEvent');
       return null;
     }

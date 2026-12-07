@@ -77,6 +77,18 @@ describe('event details', () => {
     expect(harness.routeNativeElement?.querySelector('.back-link')).toBeNull();
   });
 
+  it('places the tab bar above the frame containing the tab panels', async () => {
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/plakondo/events/event-1', EventDetail);
+    emitEvents([{ id: 'event-1', name: 'Tournoi', teamCount: 6 }]);
+    harness.detectChanges();
+
+    const tabBar = harness.routeNativeElement?.querySelector('[role="tablist"]');
+    const frame = tabBar?.nextElementSibling;
+    expect(frame?.matches('.event-detail')).toBe(true);
+    expect(frame?.querySelectorAll('[role="tabpanel"]')).toHaveLength(2);
+  });
+
   it('distinguishes a missing event from a connection failure', async () => {
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl('/plakondo/events/event-1', EventDetail);

@@ -6,8 +6,9 @@ import { EventsPage, type EventListItem } from '../../shared/events/events-page'
 import { TournamentEventsStore } from './core/data/tournament-events.store';
 import {
   EVENT_NAME_MAX_LENGTH,
+  MAX_TEAM_COUNT,
   isValidEventName,
-  isValidTeamCount,
+  isSupportedTeamCount,
 } from './core/tournament/event-validation';
 import { PLAKONDO_TEXT } from './plakondo-text';
 
@@ -23,6 +24,7 @@ export class Plakondo {
   private readonly language = inject(LanguageService);
   protected readonly text = computed(() => PLAKONDO_TEXT[this.language.language()]);
   protected readonly nameMaxLength = EVENT_NAME_MAX_LENGTH;
+  protected readonly maxTeamCount = MAX_TEAM_COUNT;
   protected readonly creating = signal(false);
   protected readonly eventName = signal('');
   protected readonly teamCount = signal<number | null>(null);
@@ -30,7 +32,7 @@ export class Plakondo {
   protected readonly isDeleting = signal(false);
   protected readonly searchTerm = signal('');
   protected readonly validEvent = computed(() => {
-    return isValidEventName(this.eventName()) && isValidTeamCount(this.teamCount());
+    return isValidEventName(this.eventName()) && isSupportedTeamCount(this.teamCount());
   });
   protected readonly events = computed<readonly EventListItem[]>(() =>
     this.store.events().map((event) => ({

@@ -1,4 +1,10 @@
-import { EVENT_NAME_MAX_LENGTH, isValidEventName, isValidTeamCount } from './event-validation';
+import {
+  EVENT_NAME_MAX_LENGTH,
+  isSupportedTeamCount,
+  isValidEventName,
+  isValidTeamCount,
+  MAX_TEAM_COUNT,
+} from './event-validation';
 
 describe('event validation', () => {
   it('accepts a trimmed name up to the configured length', () => {
@@ -8,10 +14,13 @@ describe('event validation', () => {
     expect(isValidEventName('x'.repeat(EVENT_NAME_MAX_LENGTH + 1))).toBe(false);
   });
 
-  it('requires a positive safe integer team count', () => {
+  it('validates stored counts and limits new events to 64 teams', () => {
     expect(isValidTeamCount(1)).toBe(true);
+    expect(isValidTeamCount(MAX_TEAM_COUNT)).toBe(true);
     for (const value of [null, 0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '4']) {
       expect(isValidTeamCount(value)).toBe(false);
     }
+    expect(isSupportedTeamCount(MAX_TEAM_COUNT)).toBe(true);
+    expect(isSupportedTeamCount(MAX_TEAM_COUNT + 1)).toBe(false);
   });
 });

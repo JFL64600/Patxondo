@@ -15,7 +15,11 @@ import {
   type EventTeam,
   type EventTeamSetup,
 } from '../tournament/event-teams';
-import { isValidEventName, isValidTeamCount } from '../tournament/event-validation';
+import {
+  isSupportedTeamCount,
+  isValidEventName,
+  isValidTeamCount,
+} from '../tournament/event-validation';
 import {
   DuplicateTournamentEventError,
   EventSetupConflictError,
@@ -54,8 +58,8 @@ export class FirebaseTournamentEventsRepository implements TournamentEventsRepos
     if (!isValidEventName(name)) {
       throw new RangeError('An event name must contain 1 to 80 characters.');
     }
-    if (!isValidTeamCount(event.teamCount)) {
-      throw new RangeError('The team count must be a positive integer.');
+    if (!isSupportedTeamCount(event.teamCount)) {
+      throw new RangeError('The team count must be an integer between 1 and 64.');
     }
 
     const id = globalThis.crypto.randomUUID();
