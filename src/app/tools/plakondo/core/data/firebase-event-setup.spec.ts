@@ -134,6 +134,7 @@ describe('Firestore team setup repository', () => {
       exists: () => true,
       data: () => ({ revision: 1, teams: [{ name: '', group: 1 }] }),
     });
+
     expect(onError).toHaveBeenCalledOnce();
 
     fake.documents.set(setupPath, { revision: 1, teams });
@@ -141,5 +142,25 @@ describe('Firestore team setup repository', () => {
     await repository.deleteEvent(event.id);
     expect(fake.writes).toEqual(['events/event-1', 'event-names/n-tournoi', setupPath]);
     expect(fake.documents.has(setupPath)).toBe(false);
+  });
+
+  it('round-trips match scores, rejects a draw and removes cleared scores', async () => {
+    const repository = TestBed.inject(FirebaseTournamentEventsRepository);
+    const assigned = [
+      { name: 'A', group: 1 },
+      { name: 'B', group: 1 },
+    ];
+    const match = { first: 0, second: 1, scoreA: 13, scoreB: 3 };
+    await expect(repository.saveSetup(event, assigned, 0, [match])).resolves.toBe(1);
+    const onSetup = vi.fn();
+    repository.watchSetup(event, onSetup, vi.fn());
+    fake.callback?.({ exists: () => true, data: () => fake.documents.get(setupPath) ?? {} });
+    expect(onSetup).toHaveBeenCalledWith({ revision: 1, teams: assigned, scores: [match] });
+
+    await expect(
+      repository.saveSetup(event, assigned, 1, [{ ...match, scoreB: 13 }]),
+    ).rejects.toThrow(RangeError);
+    await expect(repository.saveSetup(event, assigned, 1, [])).resolves.toBe(2);
+    expect(fake.documents.get(setupPath)).toEqual({ revision: 2, teams: assigned });
   });
 });

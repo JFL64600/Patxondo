@@ -86,7 +86,7 @@ describe('event details', () => {
     const tabBar = harness.routeNativeElement?.querySelector('[role="tablist"]');
     const frame = tabBar?.nextElementSibling;
     expect(frame?.matches('.event-detail')).toBe(true);
-    expect(frame?.querySelectorAll('[role="tabpanel"]')).toHaveLength(2);
+    expect(frame?.querySelectorAll('[role="tabpanel"]')).toHaveLength(3);
   });
 
   it('distinguishes a missing event from a connection failure', async () => {

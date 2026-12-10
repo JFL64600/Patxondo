@@ -22,6 +22,20 @@ export const PLAKONDO_TEXT: Record<
     group: (number: number) => string;
     unassigned: string;
     groups: string;
+    tournament: string;
+    previousGroup: string;
+    nextGroup: string;
+    fullscreen: string;
+    exitFullscreen: string;
+    pause: string;
+    play: string;
+    matches: string;
+    standings: string;
+    notEnoughTeams: string;
+    matchScore: (match: number, team: string) => string;
+    invalidMatchScore: string;
+    blockedTeamEdit: string;
+    standingColumns: readonly { short: string; full: string }[];
     savingTeams: string;
     setupLoading: string;
     setupLoadError: string;
@@ -56,6 +70,25 @@ export const PLAKONDO_TEXT: Record<
     group: (number) => `Poule ${number}`,
     unassigned: 'Non affectée',
     groups: 'Poules',
+    tournament: 'Déroulé',
+    previousGroup: 'Poule précédente',
+    nextGroup: 'Poule suivante',
+    fullscreen: 'Plein écran',
+    exitFullscreen: 'Quitter le plein écran',
+    pause: 'Pause',
+    play: 'Lecture',
+    matches: 'Matchs',
+    standings: 'Classement',
+    notEnoughTeams: 'Affectez au moins deux équipes à cette poule pour afficher les matchs.',
+    matchScore: (match, team) => `Match ${match} — Score de ${team}`,
+    invalidMatchScore: 'Saisissez deux scores différents compris entre 0 et 13.',
+    blockedTeamEdit: 'Effacez les scores de cette équipe avant de la retirer de sa poule.',
+    standingColumns: [
+      { short: 'V', full: 'Victoires' },
+      { short: 'B', full: 'Bonus' },
+      { short: 'C', full: 'Points concédés lors des victoires' },
+      { short: 'T', full: 'Total des points marqués' },
+    ],
     savingTeams: 'Enregistrement…',
     setupLoading: 'Chargement des équipes…',
     setupLoadError:
@@ -91,6 +124,25 @@ export const PLAKONDO_TEXT: Record<
     group: (number) => `${number}. multzoa`,
     unassigned: 'Esleitu gabe',
     groups: 'Multzoak',
+    tournament: 'Txapelketa',
+    previousGroup: 'Aurreko multzoa',
+    nextGroup: 'Hurrengo multzoa',
+    fullscreen: 'Pantaila osoa',
+    exitFullscreen: 'Irten pantaila osotik',
+    pause: 'Pausatu',
+    play: 'Erreproduzitu',
+    matches: 'Partidak',
+    standings: 'Sailkapena',
+    notEnoughTeams: 'Esleitu gutxienez bi talde multzo honi partidak ikusteko.',
+    matchScore: (match, team) => `${match}. partida — ${team} taldearen puntuazioa`,
+    invalidMatchScore: 'Sartu 0 eta 13 arteko bi puntuazio desberdin.',
+    blockedTeamEdit: 'Ezabatu taldearen puntuazioak multzotik kendu aurretik.',
+    standingColumns: [
+      { short: 'G', full: 'Garaipenak' },
+      { short: 'B', full: 'Bonusak' },
+      { short: 'J', full: 'Garaipenetan jasotako puntuak' },
+      { short: 'O', full: 'Lortutako puntuak guztira' },
+    ],
     savingTeams: 'Gordetzen…',
     setupLoading: 'Taldeak kargatzen…',
     setupLoadError:

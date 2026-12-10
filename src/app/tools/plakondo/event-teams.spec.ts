@@ -73,9 +73,7 @@ describe('event team setup', () => {
     expect(teamsPanel.querySelectorAll('.team-row')).toHaveLength(6);
     const firstTeamInput = teamsPanel.querySelector<HTMLInputElement>('#team-0');
     expect(firstTeamInput?.placeholder).toBe('Équipe 1');
-    expect(teamsPanel.querySelector('label[for="team-0"]')?.classList).toContain(
-      'visually-hidden',
-    );
+    expect(teamsPanel.querySelector('label[for="team-0"]')?.classList).toContain('visually-hidden');
     nameTeam(fixture, 0, '  A  ');
     nameTeam(fixture, 1, 'B');
     assign(fixture, 0, '2');
@@ -91,7 +89,7 @@ describe('event team setup', () => {
       slot.textContent?.trim(),
     );
     expect(slots).toEqual(['', '', '', '', 'A', '', '', '']);
-    expect(page.querySelector('button:not([role="tab"])')).toBeNull();
+    expect(page.querySelector('.event-detail > button')).toBeNull();
     await vi.advanceTimersByTimeAsync(600);
     teamsTab.click();
     fixture.detectChanges();
@@ -104,9 +102,132 @@ describe('event team setup', () => {
         ...Array.from({ length: 4 }, () => ({ name: '', group: null })),
       ],
       0,
+      [],
     );
     expect(fixture.nativeElement.textContent).not.toContain('Modifications non enregistrées');
     fixture.destroy();
+  });
+
+  it('shows six matches for a full group and one match in the next group of two', () => {
+    const fixture = create();
+    emitSetup({
+      revision: 1,
+      teams: Array.from({ length: 6 }, (_, index) => ({
+        name: `Équipe ${index + 1}`,
+        group: index < 4 ? 1 : 2,
+      })),
+    });
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('#event-tab-tournament')?.click();
+    fixture.detectChanges();
+    const panel = page.querySelector<HTMLElement>('#event-panel-tournament')!;
+    expect(panel.hidden).toBe(false);
+    expect(panel.querySelectorAll('.matches li')).toHaveLength(6);
+    panel.querySelectorAll('button')[1].click();
+    fixture.detectChanges();
+    expect(panel.querySelector('.navigation select option:checked')?.textContent?.trim()).toBe(
+      'Poule 2',
+    );
+    expect(panel.querySelectorAll('.matches li')).toHaveLength(1);
+    expect(panel.querySelector('.matches li span')?.textContent).toBe('Équipe 5');
+  });
+
+  it('presents non-empty groups as a read-only full-screen carousel', async () => {
+    const fixture = create();
+    emitSetup({
+      revision: 1,
+      teams: ['A', 'B', 'C', 'D', 'E', 'F'].map((name, index) => ({
+        name,
+        group: index < 2 ? 1 : index === 2 ? 2 : null,
+      })),
+      scores: [{ first: 0, second: 1, scoreA: 13, scoreB: 4 }],
+    });
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('#event-tab-tournament')?.click();
+    fixture.detectChanges();
+    vi.useFakeTimers();
+    page.querySelector<HTMLButtonElement>('.fullscreen')?.click();
+    fixture.detectChanges();
+    const show = () => page.querySelector<HTMLElement>('.show')!;
+    const title = () => show().querySelector('.show-title')?.textContent?.trim();
+    expect(page.querySelector('app-event-tournament')?.classList).toContain('presenting');
+    expect(show().querySelectorAll('select')).toHaveLength(0);
+    expect(show().querySelectorAll('.dot')).toHaveLength(2);
+    expect(title()).toBe('Poule 1');
+    expect(show().querySelector('.results .winner')?.textContent).toBe('A');
+    await vi.advanceTimersByTimeAsync(5000);
+    fixture.detectChanges();
+    expect(title()).toBe('Poule 2');
+    expect(show().querySelector('.show-empty')).not.toBeNull();
+    expect(show().querySelectorAll('tbody tr')).toHaveLength(1);
+    const key = (key: string) => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      fixture.detectChanges();
+    };
+    key(' ');
+    await vi.advanceTimersByTimeAsync(10000);
+    fixture.detectChanges();
+    expect(title()).toBe('Poule 2');
+    key('ArrowRight');
+    expect(title()).toBe('Poule 1');
+    key('Escape');
+    expect(page.querySelector('.show')).toBeNull();
+    expect(page.querySelectorAll('#event-panel-tournament .matches select')).toHaveLength(2);
+  });
+
+  it('scores a partial group, prevents draws and protects scores when reassigning a team', async () => {
+    vi.mocked(repository.saveSetup).mockResolvedValueOnce(2).mockResolvedValueOnce(3);
+    const fixture = create();
+    const teams = [
+      { name: 'A', group: 1 },
+      { name: 'B', group: 1 },
+      ...Array.from({ length: 4 }, () => ({ name: '', group: null })),
+    ];
+    emitSetup({ revision: 1, teams, scores: [{ first: 0, second: 1, scoreA: null, scoreB: 3 }] });
+    const page: HTMLElement = fixture.nativeElement;
+    const playTab = page.querySelector<HTMLButtonElement>('#event-tab-tournament')!;
+    playTab.click();
+    fixture.detectChanges();
+    const [scoreA, scoreB] = page.querySelectorAll<HTMLSelectElement>('.matches select');
+    expect(scoreB.value).toBe('3');
+    expect(scoreA.options[4].disabled).toBe(true);
+    expect(page.querySelector('tbody tr')?.textContent?.replace(/\s/g, '')).toBe('1A0000');
+    const enter = (select: HTMLSelectElement, value: string) => {
+      select.value = value;
+      select.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+    };
+    enter(scoreA, '3');
+    expect(scoreA.value).toBe('');
+    enter(scoreB, '13');
+    enter(scoreA, '3');
+    expect(page.querySelector('tbody tr')?.textContent?.replace(/\s/g, '')).toBe('1B11313');
+    expect(await fixture.componentInstance.flush()).toBe(true);
+    expect(repository.saveSetup).toHaveBeenLastCalledWith(event, teams, 1, [
+      { first: 0, second: 1, scoreA: 3, scoreB: 13 },
+    ]);
+
+    page.querySelector<HTMLButtonElement>('#event-tab-teamList')?.click();
+    fixture.detectChanges();
+    assign(fixture, 0, '2');
+    nameTeam(fixture, 0, '');
+    expect(page.querySelector('#event-panel-teamList [role="alert"]')?.textContent).toContain(
+      'Effacez les scores',
+    );
+    expect(page.querySelector<HTMLInputElement>('#team-0')?.value).toBe('A');
+    expect(page.querySelector<HTMLSelectElement>('.team-row select')?.value).toBe('1');
+    playTab.click();
+    fixture.detectChanges();
+    enter(scoreA, '');
+    enter(scoreB, '');
+    assign(fixture, 0, '2');
+    expect(await fixture.componentInstance.flush()).toBe(true);
+    expect(repository.saveSetup).toHaveBeenLastCalledWith(
+      event,
+      [{ name: 'A', group: 2 }, ...teams.slice(1)],
+      2,
+      [],
+    );
   });
 
   it('moves selection and focus between tabs by keyboard', () => {
@@ -174,7 +295,7 @@ describe('event team setup', () => {
     );
     expect(fixture.nativeElement.textContent).toContain('modifiées ailleurs');
     vi.spyOn(globalThis, 'confirm').mockReturnValue(true);
-    (fixture.nativeElement.querySelector('button:not([role="tab"])') as HTMLButtonElement).click();
+    (fixture.nativeElement.querySelector('.event-detail > button') as HTMLButtonElement).click();
     fixture.detectChanges();
     expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
       'Autre',
@@ -304,7 +425,7 @@ describe('event team setup', () => {
     expect((fixture.nativeElement.querySelector('#team-0') as HTMLInputElement).value).toBe(
       'Brouillon',
     );
-    (fixture.nativeElement.querySelector('button:not([role="tab"])') as HTMLButtonElement).click();
+    (fixture.nativeElement.querySelector('.event-detail > button') as HTMLButtonElement).click();
     await fixture.whenStable();
     expect(repository.saveSetup).toHaveBeenCalledTimes(2);
     fixture.destroy();

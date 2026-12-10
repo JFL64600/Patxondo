@@ -1,4 +1,4 @@
-import { GROUP_SIZE } from './tournament';
+import { evaluateMatchScore, GROUP_SIZE, MAX_SCORE, MIN_SCORE } from './tournament';
 import { isValidTeamCount } from './event-validation';
 
 export const TEAM_NAME_MAX_LENGTH = 80;
@@ -11,6 +11,73 @@ export interface EventTeam {
 export interface EventTeamSetup {
   readonly revision: number;
   readonly teams: readonly EventTeam[];
+  readonly scores?: readonly EventMatchScore[];
+}
+
+export interface EventMatchScore {
+  readonly first: number;
+  readonly second: number;
+  readonly scoreA: number | null;
+  readonly scoreB: number | null;
+}
+
+export function isEventMatchScore(value: unknown): value is EventMatchScore {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'first' in value &&
+    typeof value.first === 'number' &&
+    Number.isSafeInteger(value.first) &&
+    'second' in value &&
+    typeof value.second === 'number' &&
+    Number.isSafeInteger(value.second) &&
+    'scoreA' in value &&
+    isOptionalScore(value.scoreA) &&
+    'scoreB' in value &&
+    isOptionalScore(value.scoreB)
+  );
+}
+
+function isOptionalScore(value: unknown): value is number | null {
+  return (
+    value === null ||
+    (typeof value === 'number' &&
+      Number.isInteger(value) &&
+      value >= MIN_SCORE &&
+      value <= MAX_SCORE)
+  );
+}
+
+export function validateEventScores(
+  teams: readonly EventTeam[],
+  scores: readonly EventMatchScore[],
+): void {
+  const pairs = new Set<string>();
+  for (const score of scores) {
+    const { first, second, scoreA, scoreB } = score;
+    const key = `${first}:${second}`;
+    if (
+      !canRecordMatchScore(teams, score) ||
+      pairs.has(key) ||
+      (scoreA === null && scoreB === null)
+    ) {
+      throw new RangeError('The event contains an invalid or duplicate match score.');
+    }
+
+    pairs.add(key);
+  }
+}
+
+export function canRecordMatchScore(teams: readonly EventTeam[], score: EventMatchScore): boolean {
+  const { first, second, scoreA, scoreB } = score;
+  const group = teams[first]?.group;
+  return (
+    isEventMatchScore(score) &&
+    first < second &&
+    group != null &&
+    teams[second]?.group === group &&
+    (scoreA === null || scoreB === null || evaluateMatchScore(scoreA, scoreB).valid)
+  );
 }
 
 export interface EventGroup {

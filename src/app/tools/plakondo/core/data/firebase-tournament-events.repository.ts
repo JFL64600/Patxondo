@@ -11,7 +11,10 @@ import {
 import { FIRESTORE } from '../../../../core/firebase/firebase.tokens';
 import {
   createEmptyTeams,
+  isEventMatchScore,
+  validateEventScores,
   validateEventTeams,
+  type EventMatchScore,
   type EventTeam,
   type EventTeamSetup,
 } from '../tournament/event-teams';
@@ -129,8 +132,10 @@ export class FirebaseTournamentEventsRepository implements TournamentEventsRepos
     event: TournamentEvent,
     teams: readonly EventTeam[],
     revision: number,
+    scores: readonly EventMatchScore[] = [],
   ): Promise<number> {
     validateEventTeams(teams, event.teamCount);
+    validateEventScores(teams, scores);
     if (!Number.isSafeInteger(revision) || revision < 0) {
       throw new RangeError('The revision must be a non-negative integer.');
     }
@@ -149,7 +154,11 @@ export class FirebaseTournamentEventsRepository implements TournamentEventsRepos
       const current = snapshot.exists() ? mapEventSetup(snapshot.data(), event.teamCount) : null;
       if ((current?.revision ?? 0) !== revision) throw new EventSetupConflictError();
       const nextRevision = revision + 1;
-      transaction.set(setupRef, { revision: nextRevision, teams: [...teams] });
+      transaction.set(setupRef, {
+        revision: nextRevision,
+        teams: [...teams],
+        ...(scores.length ? { scores: [...scores] } : {}),
+      });
       return nextRevision;
     });
   }
@@ -203,5 +212,11 @@ function mapEventSetup(data: DocumentData, teamCount: number): EventTeamSetup {
     return { name: team.name, group: team.group };
   });
   validateEventTeams(teams, teamCount);
-  return { revision: data['revision'], teams };
+  const scores: unknown = data['scores'];
+  if (scores === undefined) return { revision: data['revision'], teams };
+  if (!Array.isArray(scores) || !scores.every(isEventMatchScore)) {
+    throw new Error('The event setup has invalid match scores.');
+  }
+  validateEventScores(teams, scores);
+  return { revision: data['revision'], teams, scores };
 }

@@ -14,10 +14,12 @@ import { LanguageService } from '../../core/preferences/language.service';
 import { EventTeamsStore } from './core/data/event-teams.store';
 import type { TournamentEvent } from './core/data/tournament-events.repository';
 import { isGroupFull, TEAM_NAME_MAX_LENGTH } from './core/tournament/event-teams';
+import { EventTournament } from './event-tournament';
 import { PLAKONDO_TEXT } from './plakondo-text';
 
 @Component({
   selector: 'app-event-teams',
+  imports: [EventTournament],
   providers: [EventTeamsStore],
   template: `
     @if (state.loaded()) {
@@ -98,6 +100,9 @@ import { PLAKONDO_TEXT } from './plakondo-text';
               </div>
             }
           </div>
+          @if (blockedTeamEdit()) {
+            <p role="alert">{{ text().blockedTeamEdit }}</p>
+          }
         </section>
         <section
           id="event-panel-groups"
@@ -118,6 +123,17 @@ import { PLAKONDO_TEXT } from './plakondo-text';
               </article>
             }
           </div>
+        </section>
+        <section
+          id="event-panel-tournament"
+          role="tabpanel"
+          aria-labelledby="event-tab-tournament"
+          tabindex="0"
+          [hidden]="activeTab() !== 'tournament'"
+        >
+          @if (state.loaded()) {
+            <app-event-tournament [eventId]="eventKey()" />
+          }
         </section>
         @if (state.conflict()) {
           <p role="alert">{{ text().setupConflict }}</p>
@@ -272,27 +288,34 @@ export class EventTeams {
   protected readonly text = computed(() => PLAKONDO_TEXT[this.language.language()]);
   protected readonly teamNameMaxLength = TEAM_NAME_MAX_LENGTH;
   protected readonly isFull = isGroupFull;
-  protected readonly tabs = ['teamList', 'groups'] as const;
+  protected readonly tabs = ['teamList', 'groups', 'tournament'] as const;
   protected readonly activeTab = signal<(typeof this.tabs)[number]>('teamList');
+  protected readonly blockedTeamEdit = signal(false);
   private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabButton');
-  private readonly eventKey = computed(() => `${this.event().id}:${this.event().teamCount}`);
+  protected readonly eventKey = computed(() => `${this.event().id}:${this.event().teamCount}`);
 
   constructor() {
     effect((onCleanup) => {
       this.eventKey();
       const event = untracked(() => this.event());
       this.activeTab.set('teamList');
+      this.blockedTeamEdit.set(false);
       onCleanup(untracked(() => this.state.connect(event)));
     });
   }
 
   protected setName(index: number, event: Event): void {
-    this.state.setName(index, (event.target as HTMLInputElement).value);
+    const input = event.target as HTMLInputElement;
+    const changed = this.state.setName(index, input.value);
+    this.blockedTeamEdit.set(!changed);
+    if (!changed) input.value = this.state.teams()[index].name;
   }
 
   protected setGroup(index: number, event: Event): void {
-    const value = (event.target as HTMLSelectElement).value;
-    this.state.setGroup(index, value ? Number(value) : null);
+    const select = event.target as HTMLSelectElement;
+    const changed = this.state.setGroup(index, select.value ? Number(select.value) : null);
+    this.blockedTeamEdit.set(!changed && this.state.hasScores(index));
+    if (!changed) select.value = String(this.state.teams()[index].group ?? '');
   }
 
   protected onTabKeydown(event: KeyboardEvent): void {

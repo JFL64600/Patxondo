@@ -1,8 +1,10 @@
 import { computed, inject, Injectable, signal, untracked } from '@angular/core';
 import {
+  canRecordMatchScore,
   createEmptyTeams,
   createEventGroups,
   isGroupFull,
+  type EventMatchScore,
   type EventTeam,
   type EventTeamSetup,
 } from '../tournament/event-teams';
@@ -17,6 +19,8 @@ export class EventTeamsStore {
   private readonly repository = inject(TOURNAMENT_EVENTS_REPOSITORY);
   private readonly event = signal<TournamentEvent | null>(null);
   readonly teams = signal<readonly EventTeam[]>([]);
+  private readonly matchScores = signal<readonly EventMatchScore[]>([]);
+  readonly scores = this.matchScores.asReadonly();
   readonly loading = signal(true);
   readonly loaded = signal(false);
   readonly loadError = signal(false);
@@ -63,6 +67,7 @@ export class EventTeamsStore {
     this.pendingSave = null;
     this.serverSetup.set(null);
     this.teams.set([]);
+    this.matchScores.set([]);
     const unsubscribe = this.repository.watchSetup(
       event,
       (setup) =>
@@ -93,11 +98,14 @@ export class EventTeamsStore {
     };
   }
 
-  setName(index: number, name: string): void {
+  setName(index: number, name: string): boolean {
+    if (!name.trim() && this.hasScores(index)) return false;
     this.updateTeam(index, (team) => ({ name, group: name.trim() ? team.group : null }));
+    return true;
   }
 
-  setGroup(index: number, group: number | null): void {
+  setGroup(index: number, group: number | null): boolean {
+    if (group !== this.teams()[index].group && this.hasScores(index)) return false;
     if (group !== null) {
       const target = this.groups().find((item) => item.number === group);
       if (
@@ -105,9 +113,26 @@ export class EventTeamsStore {
         !this.teams()[index].name.trim() ||
         (this.teams()[index].group !== group && isGroupFull(target.slots))
       )
-        return;
+        return false;
     }
     this.updateTeam(index, (team) => ({ ...team, group }));
+    return true;
+  }
+
+  hasScores(index: number): boolean {
+    return this.scores().some(({ first, second }) => first === index || second === index);
+  }
+
+  setScore(score: EventMatchScore): boolean {
+    const { first, second, scoreA, scoreB } = score;
+    if (!canRecordMatchScore(this.teams(), score)) return false;
+
+    this.matchScores.update((scores) => {
+      const remaining = scores.filter((item) => item.first !== first || item.second !== second);
+      return scoreA === null && scoreB === null ? remaining : [...remaining, score];
+    });
+    this.scheduleSave();
+    return true;
   }
 
   async flush(): Promise<boolean> {
@@ -149,17 +174,19 @@ export class EventTeamsStore {
     const event = this.event();
     if (!event) throw new Error('Cannot save teams without an event.');
     const teams = this.teams().map((team) => ({ ...team, name: team.name.trim() }));
+    const scores = this.scores();
     const editVersion = this.editVersion;
     this.saving.set(true);
     try {
-      const revision = await this.repository.saveSetup(event, teams, this.baseRevision());
+      const revision = await this.repository.saveSetup(event, teams, this.baseRevision(), scores);
       if (generation !== this.generation) return;
       const observed = this.serverSetup();
       this.baseRevision.set(revision);
       if (observed && observed.revision > revision && this.editVersion === editVersion) {
         this.applySetup(observed, event.teamCount);
       } else {
-        if (!observed || observed.revision <= revision) this.serverSetup.set({ revision, teams });
+        if (!observed || observed.revision <= revision)
+          this.serverSetup.set({ revision, teams, scores });
         this.dirty.set(this.editVersion !== editVersion);
       }
       this.saveConflict.set(false);
@@ -174,6 +201,7 @@ export class EventTeamsStore {
 
   private applySetup(setup: EventTeamSetup | null, teamCount: number): void {
     this.teams.set(setup?.teams ?? createEmptyTeams(teamCount));
+    this.matchScores.set(setup?.scores ?? []);
     this.baseRevision.set(setup?.revision ?? 0);
     this.dirty.set(false);
   }
@@ -182,6 +210,10 @@ export class EventTeamsStore {
     this.teams.update((teams) =>
       teams.map((team, current) => (current === index ? update(team) : team)),
     );
+    this.scheduleSave();
+  }
+
+  private scheduleSave(): void {
     this.dirty.set(true);
     this.editVersion++;
     this.saveError.set(false);

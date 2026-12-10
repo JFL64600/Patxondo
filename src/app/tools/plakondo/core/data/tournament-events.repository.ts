@@ -1,5 +1,5 @@
 import { InjectionToken } from '@angular/core';
-import type { EventTeam, EventTeamSetup } from '../tournament/event-teams';
+import type { EventMatchScore, EventTeam, EventTeamSetup } from '../tournament/event-teams';
 
 export interface TournamentEvent {
   readonly id: string;
@@ -38,7 +38,12 @@ export interface TournamentEventsRepository {
     onSetup: (setup: EventTeamSetup | null) => void,
     onError: (error: unknown) => void,
   ): () => void;
-  saveSetup(event: TournamentEvent, teams: readonly EventTeam[], revision: number): Promise<number>;
+  saveSetup(
+    event: TournamentEvent,
+    teams: readonly EventTeam[],
+    revision: number,
+    scores?: readonly EventMatchScore[],
+  ): Promise<number>;
 }
 
 export const TOURNAMENT_EVENTS_REPOSITORY = new InjectionToken<TournamentEventsRepository>(

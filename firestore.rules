@@ -62,11 +62,14 @@ service cloud.firestore {
         function validSetup() {
           return existsAfter(eventPath(eventId)) &&
             request.resource.data.keys().hasAll(['revision', 'teams']) &&
-            request.resource.data.keys().hasOnly(['revision', 'teams']) &&
+            request.resource.data.keys().hasOnly(['revision', 'teams', 'scores']) &&
             request.resource.data.revision is int &&
             request.resource.data.revision <= 9007199254740991 &&
             request.resource.data.teams is list &&
-            request.resource.data.teams.size() == getAfter(eventPath(eventId)).data.teamCount;
+            request.resource.data.teams.size() == getAfter(eventPath(eventId)).data.teamCount &&
+            (!('scores' in request.resource.data) ||
+              (request.resource.data.scores is list &&
+                request.resource.data.scores.size() <= request.resource.data.teams.size() * 2));
         }
 
         allow read: if exists(eventPath(eventId));

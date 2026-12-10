@@ -48,8 +48,11 @@ four columns depending on the available workspace width. The **Équipes** tab le
 and assign teams manually; the assignment menu shows the group number or a dash for an unassigned team.
 New events accept between 1 and 64 teams. Existing events remain readable if they exceed this
 limit. The **Poules** tab shows `ceil(teamCount / 4)` groups with four places each; unfilled places
-are left blank. Team slots are created atomically with the event, and groups are derived from
-the team count. Edits are saved
+are left blank. The **Déroulé** tab shows one group at a time, with the matches between its assigned
+teams and a live group ranking. Scores run from 0 to 13, ties are not allowed, and a match counts
+towards the ranking once both scores are entered. Clear a team's scores before moving it to another
+group or removing it. Team slots are created atomically with the event, and groups are derived from
+the team count. Team assignments and scores are saved
 automatically in `events/{id}/setup/current`; older events acquire a setup on their first edit.
 The save transaction checks a revision to prevent overwriting concurrent edits. Deleting an event
 also deletes its team setup atomically.
@@ -61,7 +64,8 @@ The page subscribes to the collection and displays events in name order. The web
 be treated as database access controls.
 
 Publish the rules in `firestore.rules` to the `default` database in the Firebase console; both
-collections and the atomic name reservation are required. The rules limit new events to 64 teams
+collections and the atomic name reservation are required. Publish the updated rules before saving
+match scores from the **Déroulé** tab. The rules limit new events to 64 teams
 and enforce uniqueness for events
 created through them, but the application does not enable authentication: anyone can read, create
 and delete events and modify team setups, so the rules are not suitable for protecting a public

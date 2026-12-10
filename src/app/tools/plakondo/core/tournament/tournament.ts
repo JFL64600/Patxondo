@@ -37,8 +37,12 @@ export function createGroupMatches(teams: readonly Team[]): readonly Match[] {
     throw new RangeError(`A group must contain exactly ${GROUP_SIZE} teams.`);
   }
 
+  return createRoundRobinMatches(teams);
+}
+
+export function createRoundRobinMatches(teams: readonly Team[]): readonly Match[] {
   const teamIds = teams.map(({ id }) => id);
-  if (teamIds.some((id) => !id.trim()) || new Set(teamIds).size !== GROUP_SIZE) {
+  if (teamIds.some((id) => !id.trim()) || new Set(teamIds).size !== teams.length) {
     throw new RangeError('Every team in a group must have a unique, non-empty ID.');
   }
 
@@ -87,6 +91,13 @@ export function calculateStandings(
     throw new RangeError(`A group must contain exactly ${GROUP_SIZE} teams.`);
   }
 
+  return rankRoundRobin(teams, matches);
+}
+
+export function rankRoundRobin(
+  teams: readonly Team[],
+  matches: readonly Match[],
+): readonly Standing[] {
   const standings = new Map<
     string,
     {
