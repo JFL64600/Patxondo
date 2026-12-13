@@ -36,7 +36,7 @@ const SLIDE_DURATION_MS = 5000;
         <thead>
           <tr>
             <th scope="col">#</th>
-            <th scope="col">{{ text().team }}</th>
+            <th scope="col">{{ text().teamHeading }}</th>
             @for (column of text().standingColumns; track column.short) {
               <th scope="col" [attr.aria-label]="column.full">
                 <abbr [title]="column.full">{{ column.short }}</abbr>
@@ -68,27 +68,63 @@ const SLIDE_DURATION_MS = 5000;
         <div class="show-bar">
           <button
             type="button"
+            class="step"
             (click)="step(-1)"
             [disabled]="slides().length < 2"
             [attr.aria-label]="text().previousGroup"
           >
-            ‹
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+              <path
+                d="M15 5l-7 7 7 7"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </button>
           <button
             type="button"
             class="play"
             (click)="playing.set(!playing())"
             [attr.aria-pressed]="!playing()"
+            [attr.aria-label]="playing() ? text().pause : text().play"
+            [title]="playing() ? text().pause : text().play"
           >
-            {{ playing() ? text().pause : text().play }}
+            @if (playing()) {
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path
+                  d="M8 5v14M16 5v14"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="3"
+                  stroke-linecap="round"
+                />
+              </svg>
+            } @else {
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m8 5 12 7-12 7z" fill="currentColor" />
+              </svg>
+            }
           </button>
           <button
             type="button"
+            class="step"
             (click)="step(1)"
             [disabled]="slides().length < 2"
             [attr.aria-label]="text().nextGroup"
           >
-            ›
+            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+              <path
+                d="M9 5l7 7-7 7"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </button>
           <div class="dots">
             @for (number of slides(); track number; let index = $index) {
@@ -102,7 +138,24 @@ const SLIDE_DURATION_MS = 5000;
               ></button>
             }
           </div>
-          <button type="button" class="close" (click)="stop()">{{ text().exitFullscreen }}</button>
+          <button
+            type="button"
+            class="close"
+            [attr.aria-label]="text().exitFullscreen"
+            [title]="text().exitFullscreen"
+            (click)="stop()"
+          >
+            <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+              <path
+                d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
         </div>
         @if (slide(); as current) {
           <h2 class="show-title" aria-live="polite">{{ text().group(current.number) }}</h2>
@@ -153,8 +206,24 @@ const SLIDE_DURATION_MS = 5000;
       </div>
     } @else {
       <div class="navigation">
-        <button type="button" [disabled]="group() <= 1" (click)="goToGroup(group() - 1)">
-          {{ text().previousGroup }}
+        <button
+          type="button"
+          class="icon"
+          [disabled]="group() <= 1"
+          [attr.aria-label]="text().previousGroup"
+          [title]="text().previousGroup"
+          (click)="goToGroup(group() - 1)"
+        >
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <path
+              d="M15 5l-7 7 7 7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </button>
         <select [attr.aria-label]="text().groups" (change)="selectGroup($event)">
           @for (item of state.groups(); track item.number) {
@@ -165,12 +234,41 @@ const SLIDE_DURATION_MS = 5000;
         </select>
         <button
           type="button"
+          class="icon"
           [disabled]="group() >= state.groups().length"
+          [attr.aria-label]="text().nextGroup"
+          [title]="text().nextGroup"
           (click)="goToGroup(group() + 1)"
         >
-          {{ text().nextGroup }}
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <path
+              d="M9 5l7 7-7 7"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
         </button>
-        <button type="button" class="fullscreen" (click)="start()">{{ text().fullscreen }}</button>
+        <button
+          type="button"
+          class="icon fullscreen"
+          [attr.aria-label]="text().fullscreen"
+          [title]="text().fullscreen"
+          (click)="start()"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+            <path
+              d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+        </button>
       </div>
       @if (matches().length === 0) {
         <p>{{ text().notEnoughTeams }}</p>
@@ -247,6 +345,17 @@ const SLIDE_DURATION_MS = 5000;
     .show-bar button {
       font-size: inherit;
       min-width: 2.75rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .show-bar .play svg {
+      width: 1.15em;
+      height: 1.15em;
+    }
+    .show-bar .step svg {
+      width: 1.4em;
+      height: 1.4em;
     }
     .dots {
       display: flex;
@@ -321,6 +430,16 @@ const SLIDE_DURATION_MS = 5000;
     }
     button:disabled {
       opacity: 0.6;
+    }
+    .navigation .icon {
+      min-width: 2.75rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+    }
+    .navigation .fullscreen {
+      margin-inline-start: auto;
     }
     .overview {
       display: grid;

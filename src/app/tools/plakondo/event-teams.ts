@@ -15,11 +15,12 @@ import { EventTeamsStore } from './core/data/event-teams.store';
 import type { TournamentEvent } from './core/data/tournament-events.repository';
 import { isGroupFull, TEAM_NAME_MAX_LENGTH } from './core/tournament/event-teams';
 import { EventTournament } from './event-tournament';
+import { EventFinals } from './event-finals';
 import { PLAKONDO_TEXT } from './plakondo-text';
 
 @Component({
   selector: 'app-event-teams',
-  imports: [EventTournament],
+  imports: [EventTournament, EventFinals],
   providers: [EventTeamsStore],
   template: `
     @if (state.loaded()) {
@@ -135,9 +136,24 @@ import { PLAKONDO_TEXT } from './plakondo-text';
             <app-event-tournament [eventId]="eventKey()" />
           }
         </section>
+        <section
+          id="event-panel-finals"
+          role="tabpanel"
+          aria-labelledby="event-tab-finals"
+          tabindex="0"
+          [hidden]="activeTab() !== 'finals'"
+        >
+          @if (state.loaded()) {
+            <app-event-finals />
+          }
+        </section>
         @if (state.conflict()) {
           <p role="alert">{{ text().setupConflict }}</p>
-          <button type="button" [disabled]="state.saving() || !state.canReload()" (click)="reload()">
+          <button
+            type="button"
+            [disabled]="state.saving() || !state.canReload()"
+            (click)="reload()"
+          >
             {{ text().reloadTeams }}
           </button>
         } @else if (state.saveError()) {
@@ -234,6 +250,7 @@ import { PLAKONDO_TEXT } from './plakondo-text';
     }
     .tabs {
       display: flex;
+      flex-wrap: wrap;
       gap: 1rem;
       margin-bottom: 1.5rem;
       border-bottom: 1px solid var(--line);
@@ -288,7 +305,7 @@ export class EventTeams {
   protected readonly text = computed(() => PLAKONDO_TEXT[this.language.language()]);
   protected readonly teamNameMaxLength = TEAM_NAME_MAX_LENGTH;
   protected readonly isFull = isGroupFull;
-  protected readonly tabs = ['teamList', 'groups', 'tournament'] as const;
+  protected readonly tabs = ['teamList', 'groups', 'tournament', 'finals'] as const;
   protected readonly activeTab = signal<(typeof this.tabs)[number]>('teamList');
   protected readonly blockedTeamEdit = signal(false);
   private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabButton');

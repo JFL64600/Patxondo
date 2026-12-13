@@ -4,6 +4,8 @@ Patxondo is an independent Angular portal for the association's tools. Plakondo 
 focused on sports tournaments. The application is designed so tools can be added without making
 Plakondo the portal itself or introducing a dependency on Gaia.
 
+Planned improvements are tracked in the [Plakondo requirements](docs/cahier-des-charges-plakondo.md).
+
 ## Development
 
 ```bash
@@ -54,6 +56,18 @@ towards the ranking once both scores are entered. Clear a team's scores before m
 group or removing it. Team slots are created atomically with the event, and groups are derived from
 the team count. Team assignments and scores are saved
 automatically in `events/{id}/setup/current`; older events acquire a setup on their first edit.
+The **Tableaux finaux** tab derives single-elimination brackets once every team is named and
+assigned and every group match is finished. All group winners and runners-up enter the main
+bracket, completed to the next power of two by the best third-place teams, then fourth-place
+teams if necessary. The main bracket never has byes; an impossible group distribution is reported
+instead of dropping an automatically qualified team. Remaining teams enter secondary brackets
+no larger than the main bracket. The last incomplete bracket uses byes for its highest seeds.
+Seeding compares group position, wins, bonuses, point difference, points scored, then fewest
+points conceded (team name and ID break exact ties). Group rankings retain their existing rules.
+Seeds are distributed so the highest seeds meet only in later rounds. All rounds through the
+final are displayed, with bye recipients automatically advanced. Brackets are derived from the
+saved pool results, so they need no separate storage and update when those results change.
+Final-phase score entry is not yet available.
 The save transaction checks a revision to prevent overwriting concurrent edits. Deleting an event
 also deletes its team setup atomically.
 The team editor's store handles draft state and autosave separately from presentation. Event

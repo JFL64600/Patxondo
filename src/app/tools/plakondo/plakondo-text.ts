@@ -6,6 +6,7 @@ export const PLAKONDO_TEXT: Record<
     description: string;
     teams: string;
     team: string;
+    teamHeading: string;
     teamsPlural: string;
     teamHint: string;
     confirmDelete: (name: string) => string;
@@ -23,6 +24,17 @@ export const PLAKONDO_TEXT: Record<
     unassigned: string;
     groups: string;
     tournament: string;
+    finals: string;
+    finalsRules: string;
+    finalsPreview: string;
+    finalsWaiting: Record<'unassigned' | 'unfinished' | 'insufficient', string>;
+    bye: string;
+    places: string;
+    qualification: (group: number, position: number) => string;
+    matchWinner: (match: number) => string;
+    finalMatch: (match: number) => string;
+    finalBracket: (number: number) => string;
+    finalRound: (matches: number) => string;
     previousGroup: string;
     nextGroup: string;
     fullscreen: string;
@@ -52,6 +64,7 @@ export const PLAKONDO_TEXT: Record<
     description: 'Choisissez un nom et le nombre d’équipes.',
     teams: 'Nombre d’équipes',
     team: 'équipe',
+    teamHeading: 'Équipe',
     teamsPlural: 'équipes',
     teamHint: 'Saisissez un nombre entier entre 1 et 64.',
     confirmDelete: (name) => `Supprimer l’événement « ${name} » ?`,
@@ -71,6 +84,26 @@ export const PLAKONDO_TEXT: Record<
     unassigned: 'Non affectée',
     groups: 'Poules',
     tournament: 'Déroulé',
+    finals: 'Tableaux finaux',
+    finalsRules:
+      'Les deux premiers de chaque poule se qualifient pour le principal, complété par les meilleurs troisièmes puis, si nécessaire, quatrièmes, sans exempt. Les autres équipes sont réparties dans les tableaux secondaires, jamais plus grands que le principal. Priorité : place en poule, victoires, bonus, différence de points, points marqués, puis moins de points encaissés. Les mieux classées bénéficient des exempts.',
+    finalsPreview:
+      'Tableaux calculés à partir des résultats des poules. Les tours suivants indiquent les vainqueurs attendus ; la saisie des scores des phases finales n’est pas encore disponible.',
+    finalsWaiting: {
+      unassigned:
+        'Nommez et affectez toutes les équipes à une poule pour établir les tableaux finaux.',
+      unfinished: 'Terminez tous les matchs des poules pour établir les tableaux finaux.',
+      insufficient:
+        'La répartition des équipes ne permet pas un principal complet sans exempt avec tous les premiers et deuxièmes. Revoyez la répartition des poules.',
+    },
+    bye: 'Exempt',
+    places: 'places',
+    qualification: (group, position) => `Poule ${group} · place ${position}`,
+    matchWinner: (match) => `Vainqueur du match ${match}`,
+    finalMatch: (match) => `Match ${match}`,
+    finalBracket: (number) =>
+      number === 1 ? 'Tableau principal' : `Tableau secondaire ${number - 1}`,
+    finalRound: (matches) => (matches === 1 ? 'Finale' : `1/${matches} de finale`),
     previousGroup: 'Poule précédente',
     nextGroup: 'Poule suivante',
     fullscreen: 'Plein écran',
@@ -106,6 +139,7 @@ export const PLAKONDO_TEXT: Record<
     description: 'Aukeratu izena eta talde kopurua.',
     teams: 'Talde kopurua',
     team: 'talde',
+    teamHeading: 'Taldea',
     teamsPlural: 'talde',
     teamHint: 'Sartu 1 eta 64 arteko talde kopuru oso bat.',
     confirmDelete: (name) => `"${name}" ekitaldia ezabatu?`,
@@ -125,6 +159,25 @@ export const PLAKONDO_TEXT: Record<
     unassigned: 'Esleitu gabe',
     groups: 'Multzoak',
     tournament: 'Txapelketa',
+    finals: 'Azken koadroak',
+    finalsRules:
+      'Multzo bakoitzeko lehen bi taldeak koadro nagusira sailkatzen dira; hirugarren onenek eta, beharrezkoa bada, laugarrenek osatzen dute, salbuespenik gabe. Gainerako taldeak bigarren mailako koadroetan banatzen dira, nagusia baino handiagoak izan gabe. Lehentasuna: multzoko postua, garaipenak, bonusak, puntu aldea, lortutako puntuak eta jasotako puntu gutxien. Sailkapen onena duten taldeek salbuespena dute.',
+    finalsPreview:
+      'Multzoetako emaitzetatik kalkulatutako koadroak. Hurrengo txandek espero diren irabazleak erakusten dituzte; azken faseetako puntuazioak ezin dira oraindik sartu.',
+    finalsWaiting: {
+      unassigned: 'Eman izena eta esleitu talde guztiak multzo bati azken koadroak osatzeko.',
+      unfinished: 'Amaitu multzoetako partida guztiak azken koadroak osatzeko.',
+      insufficient:
+        'Taldeen banaketak ez du salbuespenik gabeko koadro nagusi osoa ahalbidetzen lehen eta bigarren guztiekin. Berrikusi multzoen banaketa.',
+    },
+    bye: 'Salbuetsia',
+    places: 'leku',
+    qualification: (group, position) => `${group}. multzoa · ${position}. postua`,
+    matchWinner: (match) => `${match}. partidaren irabazlea`,
+    finalMatch: (match) => `${match}. partida`,
+    finalBracket: (number) =>
+      number === 1 ? 'Koadro nagusia' : `${number - 1}. bigarren mailako koadroa`,
+    finalRound: (matches) => (matches === 1 ? 'Finala' : `Finalaren 1/${matches}`),
     previousGroup: 'Aurreko multzoa',
     nextGroup: 'Hurrengo multzoa',
     fullscreen: 'Pantaila osoa',

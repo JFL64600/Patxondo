@@ -22,6 +22,8 @@ export interface Standing {
   readonly bonuses: number;
   readonly pointsConcededOnWins: number;
   readonly totalPoints: number;
+  readonly pointsConceded: number;
+  readonly pointDifference: number;
   readonly matchesPlayed: number;
 }
 
@@ -107,6 +109,8 @@ export function rankRoundRobin(
       bonuses: number;
       pointsConcededOnWins: number;
       totalPoints: number;
+      pointsConceded: number;
+      pointDifference: number;
       matchesPlayed: number;
     }
   >();
@@ -123,6 +127,8 @@ export function rankRoundRobin(
       bonuses: 0,
       pointsConcededOnWins: 0,
       totalPoints: 0,
+      pointsConceded: 0,
+      pointDifference: 0,
       matchesPlayed: 0,
     });
   }
@@ -160,6 +166,10 @@ export function rankRoundRobin(
     teamB.matchesPlayed += 1;
     teamA.totalPoints += match.scoreA;
     teamB.totalPoints += match.scoreB;
+    teamA.pointsConceded += match.scoreB;
+    teamB.pointsConceded += match.scoreA;
+    teamA.pointDifference += match.scoreA - match.scoreB;
+    teamB.pointDifference += match.scoreB - match.scoreA;
 
     if (result.winner === 'teamA') {
       teamA.wins += 1;

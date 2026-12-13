@@ -132,6 +132,43 @@ describe('event team setup', () => {
     expect(panel.querySelector('.matches li span')?.textContent).toBe('Équipe 5');
   });
 
+  it('displays final brackets only after pool results are complete and recomputes on updates', () => {
+    const fixture = create();
+    const page: HTMLElement = fixture.nativeElement;
+    page.querySelector<HTMLButtonElement>('#event-tab-finals')?.click();
+    fixture.detectChanges();
+    const panel = page.querySelector<HTMLElement>('#event-panel-finals')!;
+    expect(panel.hidden).toBe(false);
+    expect(panel.querySelector('[role="status"]')?.textContent).toContain('affectez');
+    const teams = ['A', 'B', 'C', 'D', 'E', 'F'].map((name, index) => ({
+      name,
+      group: index < 4 ? 1 : 2,
+    }));
+    emitSetup({ revision: 1, teams });
+    fixture.detectChanges();
+    expect(panel.querySelector('[role="status"]')?.textContent).toContain('Terminez');
+    const scores = [
+      { first: 0, second: 1, scoreA: 13, scoreB: 3 },
+      { first: 0, second: 2, scoreA: 13, scoreB: 3 },
+      { first: 0, second: 3, scoreA: 13, scoreB: 3 },
+      { first: 1, second: 2, scoreA: 13, scoreB: 3 },
+      { first: 1, second: 3, scoreA: 13, scoreB: 3 },
+      { first: 2, second: 3, scoreA: 13, scoreB: 3 },
+      { first: 4, second: 5, scoreA: 13, scoreB: 3 },
+    ];
+    emitSetup({ revision: 2, teams, scores });
+    fixture.detectChanges();
+    expect(panel.querySelectorAll('article')).toHaveLength(2);
+    expect(panel.querySelectorAll('article')[0].textContent).toContain('Tableau principal');
+    expect(panel.querySelectorAll('article')[0].textContent).toContain('Vainqueur du match');
+    expect(panel.querySelectorAll('article')[1].textContent).toContain('Tableau secondaire 1');
+    expect(panel.querySelectorAll('.round')).toHaveLength(3);
+    emitSetup({ revision: 3, teams, scores: scores.slice(1) });
+    fixture.detectChanges();
+    expect(panel.querySelectorAll('article')).toHaveLength(0);
+    expect(panel.querySelector('[role="status"]')?.textContent).toContain('Terminez');
+  });
+
   it('presents non-empty groups as a read-only full-screen carousel', async () => {
     const fixture = create();
     emitSetup({
@@ -153,6 +190,8 @@ describe('event team setup', () => {
     expect(page.querySelector('app-event-tournament')?.classList).toContain('presenting');
     expect(show().querySelectorAll('select')).toHaveLength(0);
     expect(show().querySelectorAll('.dot')).toHaveLength(2);
+    expect(show().querySelector('.play')?.getAttribute('aria-label')).toBe('Pause');
+    expect(show().querySelector('.play svg path')?.getAttribute('d')).toBe('M8 5v14M16 5v14');
     expect(title()).toBe('Poule 1');
     expect(show().querySelector('.results .winner')?.textContent).toBe('A');
     await vi.advanceTimersByTimeAsync(5000);
@@ -160,11 +199,18 @@ describe('event team setup', () => {
     expect(title()).toBe('Poule 2');
     expect(show().querySelector('.show-empty')).not.toBeNull();
     expect(show().querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(
+      show()
+        .querySelector('table[aria-labelledby="show-standings"] th:nth-child(2)')
+        ?.textContent?.trim(),
+    ).toBe('Équipe');
     const key = (key: string) => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key }));
       fixture.detectChanges();
     };
     key(' ');
+    expect(show().querySelector('.play')?.getAttribute('aria-label')).toBe('Lecture');
+    expect(show().querySelector('.play svg path')?.getAttribute('d')).toBe('m8 5 12 7-12 7z');
     await vi.advanceTimersByTimeAsync(10000);
     fixture.detectChanges();
     expect(title()).toBe('Poule 2');
