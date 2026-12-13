@@ -9,6 +9,7 @@ import { PageTitleService } from './core/navigation/page-title.service';
 const HEADER_TEXT = {
   fr: {
     skip: 'Aller au contenu',
+    tools: 'Liste des outils',
     portal: 'accueil du portail',
     home: 'accueil',
     events: 'événements',
@@ -19,6 +20,7 @@ const HEADER_TEXT = {
   },
   eu: {
     skip: 'Joan edukira',
+    tools: 'Tresnen zerrenda',
     portal: 'atariaren hasiera',
     home: 'hasiera',
     events: 'ekitaldiak',

@@ -144,7 +144,7 @@ import { PLAKONDO_TEXT } from './plakondo-text';
           [hidden]="activeTab() !== 'finals'"
         >
           @if (state.loaded()) {
-            <app-event-finals />
+            <app-event-finals [eventId]="eventKey()" [active]="activeTab() === 'finals'" />
           }
         </section>
         @if (state.conflict()) {

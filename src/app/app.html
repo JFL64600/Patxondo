@@ -3,22 +3,23 @@
 
   <header class="site-header">
     <div class="header-title">
-      <a
-        class="brand"
-        [routerLink]="isEventDetail() ? '/plakondo' : '/'"
-        [attr.aria-label]="
-          isEventDetail()
-            ? 'Plakondo, ' + text().events
-            : isPlakondo()
-              ? 'Plakondo, ' + text().portal
-              : 'Patxondo, ' + text().home
-        "
-      >
-        <span class="brand-mark">
+      <div class="brand">
+        <a class="brand-mark" routerLink="/" [attr.aria-label]="text().tools">
           <img src="patxondo.svg" alt="" width="1080" height="1080" />
-        </span>
-        <span class="brand-name">{{ isPlakondo() ? 'Plakondo' : 'Patxondo' }}</span>
-      </a>
+        </a>
+        <a
+          class="brand-name"
+          [routerLink]="isEventDetail() ? '/plakondo' : '/'"
+          [attr.aria-label]="
+            isEventDetail()
+              ? 'Plakondo, ' + text().events
+              : isPlakondo()
+                ? 'Plakondo, ' + text().portal
+                : 'Patxondo, ' + text().home
+          "
+          >{{ isPlakondo() ? 'Plakondo' : 'Patxondo' }}</a
+        >
+      </div>
       @if (isEventDetail() && pageTitle.title(); as title) {
         <h1 class="page-title"><span aria-hidden="true">-</span> {{ title }}</h1>
       }

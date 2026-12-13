@@ -1,5 +1,15 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject } from '@angular/core';
+import {
+  Component,
+  computed,
+  DestroyRef,
+  effect,
+  ElementRef,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+} from '@angular/core';
 import { LanguageService } from '../../core/preferences/language.service';
 import { EventTeamsStore } from './core/data/event-teams.store';
 import { createFinalBrackets } from './core/tournament/final-brackets';
@@ -8,65 +18,247 @@ import { PLAKONDO_TEXT } from './plakondo-text';
 @Component({
   selector: 'app-event-finals',
   imports: [NgTemplateOutlet],
+  host: {
+    '[class.presenting]': 'presenting()',
+    tabindex: '-1',
+    '(document:fullscreenchange)': 'onFullscreenChange()',
+    '(document:keydown)': 'onKeydown($event)',
+  },
   template: `
     @let finals = result();
-    <p>{{ text().finalsRules }}</p>
+    @if (presentationError(); as error) {
+      <p role="alert">{{ error }}</p>
+    }
     @if (finals.status !== 'ready') {
       <p role="status">{{ text().finalsWaiting[finals.status] }}</p>
     } @else {
-      <p>{{ text().finalsPreview }}</p>
-      <ng-template #slot let-slot>
-        @switch (slot.kind) {
-          @case ('team') {
-            <strong>{{ slot.team.teamName }}</strong>
-            <small>{{ text().qualification(slot.team.group, slot.team.position) }}</small>
+      <div
+        [class.show]="presenting()"
+        [attr.role]="presenting() ? 'region' : null"
+        [attr.aria-roledescription]="presenting() ? 'carousel' : null"
+        [attr.aria-label]="presenting() ? text().finals : null"
+      >
+        <div class="navigation" [class.show-bar]="presenting()">
+          <button
+            type="button"
+            class="step"
+            [disabled]="presenting() ? finals.brackets.length < 2 : selected() === 0"
+            [attr.aria-label]="text().previousBracket"
+            [title]="text().previousBracket"
+            (click)="step(-1)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M15 5l-7 7 7 7" />
+            </svg>
+          </button>
+          @if (presenting()) {
+            <button
+              type="button"
+              class="play"
+              [attr.aria-pressed]="!playing()"
+              [attr.aria-label]="playing() ? text().pause : text().play"
+              [title]="playing() ? text().pause : text().play"
+              (click)="playing.set(!playing())"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                @if (playing()) {
+                  <path d="M8 5v14M16 5v14" />
+                } @else {
+                  <path d="m8 5 12 7-12 7z" fill="currentColor" stroke="none" />
+                }
+              </svg>
+            </button>
+          } @else {
+            <select [attr.aria-label]="text().finals" (change)="selectBracket($event)">
+              @for (bracket of finals.brackets; track $index; let index = $index) {
+                <option [value]="index" [selected]="index === selected()">
+                  {{ text().finalBracket(index + 1) }}
+                </option>
+              }
+            </select>
           }
-          @case ('bye') {
-            <span class="bye">{{ text().bye }}</span>
+          <button
+            type="button"
+            class="step"
+            [disabled]="
+              presenting() ? finals.brackets.length < 2 : selected() === finals.brackets.length - 1
+            "
+            [attr.aria-label]="text().nextBracket"
+            [title]="text().nextBracket"
+            (click)="step(1)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
+          @if (presenting()) {
+            <div class="dots">
+              @for (bracket of finals.brackets; track $index; let index = $index) {
+                <button
+                  type="button"
+                  class="dot"
+                  [class.active]="index === selected()"
+                  [attr.aria-current]="index === selected() ? 'true' : null"
+                  [attr.aria-label]="text().finalBracket(index + 1)"
+                  (click)="selected.set(index)"
+                ></button>
+              }
+            </div>
+            <button
+              type="button"
+              class="close"
+              [attr.aria-label]="text().exitFullscreen"
+              [title]="text().exitFullscreen"
+              (click)="stop()"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
+              </svg>
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="fullscreen"
+              [attr.aria-label]="text().fullscreen"
+              [title]="text().fullscreen"
+              (click)="start()"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+              </svg>
+            </button>
           }
-          @case ('winner') {
-            <span>{{ text().matchWinner(slot.match) }}</span>
-          }
-        }
-      </ng-template>
-      @for (bracket of finals.brackets; track $index; let index = $index) {
-        <article>
-          <h2>{{ text().finalBracket(index + 1) }}</h2>
-          <p>
-            {{ bracket.teams.length }} {{ text().teamsPlural }} · {{ bracket.size }}
-            {{ text().places }}
-          </p>
-          <div class="bracket">
-            @for (round of bracket.rounds; track $index) {
-              <section class="round">
-                <h3>{{ text().finalRound(round.length) }}</h3>
-                <ol>
-                  @for (match of round; track match.number) {
-                    <li>
-                      <small>{{ text().finalMatch(match.number) }}</small>
-                      <div class="slot">
-                        <ng-container
-                          *ngTemplateOutlet="slot; context: { $implicit: match.first }"
-                        />
-                      </div>
-                      <div class="slot">
-                        <ng-container
-                          *ngTemplateOutlet="slot; context: { $implicit: match.second }"
-                        />
-                      </div>
-                    </li>
-                  }
-                </ol>
-              </section>
+        </div>
+        <ng-template #slot let-slot>
+          @switch (slot.kind) {
+            @case ('team') {
+              <strong>{{ slot.team.teamName }}</strong>
+              <small>{{ text().qualification(slot.team.group, slot.team.position) }}</small>
             }
-          </div>
-        </article>
-      }
+            @case ('bye') {
+              <span class="bye">{{ text().bye }}</span>
+            }
+            @case ('winner') {
+              <span>{{ text().matchWinner(slot.match) }}</span>
+            }
+          }
+        </ng-template>
+        @if (current(); as bracket) {
+          <article>
+            <h2 aria-live="polite">{{ text().finalBracket(selected() + 1) }}</h2>
+            <div class="bracket">
+              @for (round of bracket.rounds; track $index) {
+                <section class="round">
+                  <h3>{{ text().finalRound(round.length) }}</h3>
+                  <ol>
+                    @for (match of round; track match.number) {
+                      <li>
+                        <small>{{ text().finalMatch(match.number) }}</small>
+                        <div class="slot">
+                          <ng-container
+                            *ngTemplateOutlet="slot; context: { $implicit: match.first }"
+                          />
+                        </div>
+                        <div class="slot">
+                          <ng-container
+                            *ngTemplateOutlet="slot; context: { $implicit: match.second }"
+                          />
+                        </div>
+                      </li>
+                    }
+                  </ol>
+                </section>
+              }
+            </div>
+          </article>
+        }
+      </div>
     }
   `,
   styles: `
     :host {
       display: block;
+    }
+    :host(.presenting) {
+      position: fixed;
+      inset: 0;
+      z-index: 1000;
+      overflow: auto;
+      background: var(--canvas);
+      color: var(--ink);
+      padding: clamp(1rem, 3vw, 3rem);
+      font-size: clamp(1rem, 1.6vw, 1.6rem);
+    }
+    .navigation {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.5rem;
+    }
+    button,
+    select {
+      border: 1px solid var(--line);
+      border-radius: 0.4rem;
+      background: var(--surface);
+      color: inherit;
+      font: inherit;
+      min-height: 2.75rem;
+      padding: 0.4rem;
+    }
+    button {
+      min-width: 2.75rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+    button svg {
+      width: 1.5rem;
+      height: 1.5rem;
+    }
+    svg path {
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2.5;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .play path[fill] {
+      fill: currentColor;
+      stroke: none;
+    }
+    .fullscreen {
+      margin-inline-start: auto;
+    }
+    .show-bar svg {
+      width: 1.4em;
+      height: 1.4em;
+    }
+    .show-bar .play svg {
+      width: 1.15em;
+      height: 1.15em;
+    }
+    .dots {
+      display: flex;
+      gap: 0.4rem;
+      margin-inline: auto;
+    }
+    .dot {
+      min-width: 0.9rem;
+      width: 0.9rem;
+      height: 0.9rem;
+      min-height: 0;
+      padding: 0;
+      border-radius: 50%;
+      background: var(--line);
+    }
+    .dot.active {
+      background: var(--accent);
+      border-color: var(--accent);
     }
     article {
       margin-top: 1.5rem;
@@ -75,8 +267,11 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       color: var(--accent-strong);
       font-size: 1.2rem;
     }
+    .show h2 {
+      font-size: 2em;
+    }
     h3 {
-      font-size: 1rem;
+      font-size: 1em;
     }
     .bracket {
       display: flex;
@@ -122,10 +317,110 @@ import { PLAKONDO_TEXT } from './plakondo-text';
   `,
 })
 export class EventFinals {
+  readonly eventId = input.required<string>();
+  readonly active = input(true);
   private readonly state = inject(EventTeamsStore);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly language = inject(LanguageService);
   protected readonly text = computed(() => PLAKONDO_TEXT[this.language.language()]);
   protected readonly result = computed(() =>
     createFinalBrackets(this.state.teams(), this.state.scores()),
   );
+  protected readonly selected = linkedSignal<{ event: string; count: number }, number>({
+    source: () => ({ event: this.eventId(), count: this.result().brackets.length }),
+    computation: (source, previous) =>
+      previous?.source.event === source.event
+        ? Math.min(previous.value, Math.max(0, source.count - 1))
+        : 0,
+  });
+  protected readonly current = computed(() => this.result().brackets[this.selected()] ?? null);
+  protected readonly presenting = signal(false);
+  protected readonly playing = signal(true);
+  protected readonly presentationError = signal<string | null>(null);
+  private nativeFullscreen = false;
+
+  constructor() {
+    effect((onCleanup) => {
+      this.eventId();
+      onCleanup(() => {
+        if (this.presenting()) this.stop();
+      });
+    });
+    effect(() => {
+      if ((!this.active() || !this.current()) && this.presenting()) this.stop();
+    });
+    effect((onCleanup) => {
+      if (!this.presenting() || !this.playing() || this.result().brackets.length < 2) return;
+      this.selected();
+      const timer = setTimeout(() => this.step(1), 5000);
+      onCleanup(() => clearTimeout(timer));
+    });
+    inject(DestroyRef).onDestroy(() => {
+      if (this.presenting()) this.stop();
+    });
+  }
+
+  protected selectBracket(event: Event): void {
+    this.selected.set(Number((event.target as HTMLSelectElement).value));
+  }
+
+  protected step(offset: number): void {
+    const count = this.result().brackets.length;
+    if (count < 1) return;
+    this.selected.update((index) =>
+      this.presenting()
+        ? (index + offset + count) % count
+        : Math.max(0, Math.min(index + offset, count - 1)),
+    );
+  }
+
+  protected start(): void {
+    if (!this.active() || !this.current()) return;
+    this.presentationError.set(null);
+    this.playing.set(true);
+    this.presenting.set(true);
+    this.host.nativeElement.focus();
+    if (this.host.nativeElement.requestFullscreen) {
+      this.host.nativeElement
+        .requestFullscreen()
+        .catch(() => this.presentationError.set(this.text().fullscreenFallback));
+    }
+  }
+
+  protected stop(): void {
+    this.presenting.set(false);
+    this.nativeFullscreen = false;
+    if (document.fullscreenElement === this.host.nativeElement) {
+      document
+        .exitFullscreen()
+        .catch(() => this.presentationError.set(this.text().fullscreenExitError));
+    }
+  }
+
+  protected onFullscreenChange(): void {
+    if (document.fullscreenElement === this.host.nativeElement) {
+      this.nativeFullscreen = true;
+    } else if (this.nativeFullscreen) {
+      this.stop();
+    }
+  }
+
+  protected onKeydown(event: KeyboardEvent): void {
+    if (!this.presenting()) return;
+    const target = event.target;
+    if (target instanceof HTMLElement) {
+      if (target.closest('input, select, textarea, [contenteditable="true"]')) return;
+      if (event.key === ' ' && target.closest('button')) return;
+    }
+    const actions: Record<string, () => void> = {
+      ArrowLeft: () => this.step(-1),
+      ArrowRight: () => this.step(1),
+      ' ': () => this.playing.update((value) => !value),
+      Escape: () => this.stop(),
+    };
+    const action = actions[event.key];
+    if (!action) return;
+    event.preventDefault();
+    action();
+  }
 }

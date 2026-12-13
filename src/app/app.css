@@ -61,14 +61,13 @@
 
 .brand {
   align-items: center;
-  color: inherit;
   display: inline-flex;
   flex-shrink: 0;
-  font-size: 1.5rem;
-  font-weight: 750;
   gap: 0.7rem;
-  letter-spacing: -0.035em;
-  text-decoration: none;
+}
+
+.brand a:focus-visible {
+  outline-color: var(--header-text);
 }
 
 .brand-mark {
@@ -94,7 +93,11 @@
 }
 
 .brand-name {
+  color: inherit;
   font-size: 1.875rem;
+  font-weight: 750;
+  letter-spacing: -0.035em;
+  text-decoration: none;
 }
 
 .header-controls {

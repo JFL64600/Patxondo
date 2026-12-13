@@ -1,5 +1,10 @@
 import { type EventMatchScore, type EventTeam } from './event-teams';
-import { compareQualifiedTeams, createFinalBrackets, type QualifiedTeam } from './final-brackets';
+import {
+  compareQualifiedTeams,
+  createFinalBrackets,
+  type FinalBracket,
+  type QualifiedTeam,
+} from './final-brackets';
 
 function tournament(count: number) {
   const teams: EventTeam[] = Array.from({ length: count }, (_, index) => ({
@@ -22,6 +27,18 @@ function brackets(count: number) {
   const result = createFinalBrackets(teams, scores);
   if (result.status !== 'ready') throw new Error(result.status);
   return result.brackets;
+}
+
+function firstRoundSlots(bracket: FinalBracket) {
+  return bracket.rounds[0].flatMap((match) => [match.first, match.second]);
+}
+
+function sectionOf(bracket: FinalBracket, team: QualifiedTeam, sections: number) {
+  const index = firstRoundSlots(bracket).findIndex(
+    (slot) => slot.kind === 'team' && slot.team === team,
+  );
+  if (index === -1) throw new Error(`Missing team ${team.teamName}`);
+  return Math.floor(index / (bracket.size / sections));
 }
 
 describe('final brackets', () => {
@@ -73,12 +90,13 @@ describe('final brackets', () => {
     ).toHaveLength(4);
   });
 
-  it('places seeds 1 and 2 in opposite halves and connects later matches to their feeders', () => {
+  it('keeps the top two seeds and each pool pair apart until the final', () => {
     const [main] = brackets(16);
-    const firstRoundSeeds = main.rounds[0]
-      .flatMap((match) => [match.first, match.second])
-      .map((slot) => (slot.kind === 'team' ? main.teams.indexOf(slot.team) + 1 : 0));
-    expect(firstRoundSeeds).toEqual([1, 8, 4, 5, 2, 7, 3, 6]);
+    expect(sectionOf(main, main.teams[0], 2)).not.toBe(sectionOf(main, main.teams[1], 2));
+    for (const group of [1, 2, 3, 4]) {
+      const [winner, runnerUp] = main.teams.filter((team) => team.group === group);
+      expect(sectionOf(main, winner, 2)).not.toBe(sectionOf(main, runnerUp, 2));
+    }
     expect(main.rounds[1][0]).toMatchObject({
       first: { kind: 'winner', match: 1 },
       second: { kind: 'winner', match: 2 },
@@ -87,6 +105,55 @@ describe('final brackets', () => {
       first: { kind: 'winner', match: 5 },
       second: { kind: 'winner', match: 6 },
     });
+  });
+
+  it('uses different quarters when three or four teams from a pool qualify for the main bracket', () => {
+    const [main] = brackets(20);
+    for (const group of [1, 2, 3, 4, 5]) {
+      const qualified = main.teams.filter((team) => team.group === group);
+      const [winner, runnerUp] = qualified;
+      expect(sectionOf(main, winner, 2)).not.toBe(sectionOf(main, runnerUp, 2));
+      expect(new Set(qualified.map((team) => sectionOf(main, team, 4))).size).toBe(
+        qualified.length,
+      );
+    }
+  });
+
+  it('keeps the top seed exempt even when that forces a pool rematch in the semifinal', () => {
+    const { teams, scores } = tournament(7);
+    const result = createFinalBrackets(
+      teams,
+      scores.map((score) =>
+        score.first < 4
+          ? { ...score, scoreA: 12 }
+          : score.first === 4 && score.second === 6
+            ? { ...score, scoreA: 3, scoreB: 13 }
+            : score,
+      ),
+    );
+    if (result.status !== 'ready') throw new Error(result.status);
+    const secondary = result.brackets[1];
+    const [topSeed, first, second] = secondary.teams;
+    expect([topSeed.group, first.group, second.group]).toEqual([2, 1, 1]);
+    expect(sectionOf(secondary, first, 2)).toBe(sectionOf(secondary, second, 2));
+    const byeMatch = secondary.rounds[0].find(({ second }) => second.kind === 'bye');
+    expect(byeMatch?.first).toEqual({ kind: 'team', team: topSeed });
+    expect(secondary.rounds[1][0]).toMatchObject({
+      first: { kind: 'team', team: topSeed },
+      second: { kind: 'winner' },
+    });
+  });
+
+  it('separates pool pairs in an incomplete bracket when the best-seed byes permit it', () => {
+    const secondary = brackets(14)[1];
+    for (const group of [1, 2, 3]) {
+      const [first, second] = secondary.teams.filter((team) => team.group === group);
+      expect(sectionOf(secondary, first, 2)).not.toBe(sectionOf(secondary, second, 2));
+    }
+    const exemptTeams = secondary.rounds[0].flatMap(({ first, second }) =>
+      first.kind === 'team' && second.kind === 'bye' ? [first.team] : [],
+    );
+    expect(new Set(exemptTeams)).toEqual(new Set(secondary.teams.slice(0, 2)));
   });
 
   it('retains a single remaining team in a secondary final with an exemption', () => {
@@ -115,6 +182,19 @@ describe('final brackets', () => {
             .flatMap((match) => [match.first, match.second])
             .filter((slot) => slot.kind === 'team'),
         ).toHaveLength(bracket.teams.length);
+        const exemptTeams = bracket.rounds[0].flatMap(({ first, second }) =>
+          first.kind === 'team' && second.kind === 'bye'
+            ? [first.team.teamId]
+            : second.kind === 'team' && first.kind === 'bye'
+              ? [second.team.teamId]
+              : [],
+        );
+        expect(exemptTeams.sort()).toEqual(
+          bracket.teams
+            .slice(0, bracket.size - bracket.teams.length)
+            .map((team) => team.teamId)
+            .sort(),
+        );
       }
     },
   );

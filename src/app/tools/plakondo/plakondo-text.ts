@@ -25,11 +25,8 @@ export const PLAKONDO_TEXT: Record<
     groups: string;
     tournament: string;
     finals: string;
-    finalsRules: string;
-    finalsPreview: string;
     finalsWaiting: Record<'unassigned' | 'unfinished' | 'insufficient', string>;
     bye: string;
-    places: string;
     qualification: (group: number, position: number) => string;
     matchWinner: (match: number) => string;
     finalMatch: (match: number) => string;
@@ -37,6 +34,10 @@ export const PLAKONDO_TEXT: Record<
     finalRound: (matches: number) => string;
     previousGroup: string;
     nextGroup: string;
+    previousBracket: string;
+    nextBracket: string;
+    fullscreenFallback: string;
+    fullscreenExitError: string;
     fullscreen: string;
     exitFullscreen: string;
     pause: string;
@@ -84,11 +85,7 @@ export const PLAKONDO_TEXT: Record<
     unassigned: 'Non affectée',
     groups: 'Poules',
     tournament: 'Déroulé',
-    finals: 'Tableaux finaux',
-    finalsRules:
-      'Les deux premiers de chaque poule se qualifient pour le principal, complété par les meilleurs troisièmes puis, si nécessaire, quatrièmes, sans exempt. Les autres équipes sont réparties dans les tableaux secondaires, jamais plus grands que le principal. Priorité : place en poule, victoires, bonus, différence de points, points marqués, puis moins de points encaissés. Les mieux classées bénéficient des exempts.',
-    finalsPreview:
-      'Tableaux calculés à partir des résultats des poules. Les tours suivants indiquent les vainqueurs attendus ; la saisie des scores des phases finales n’est pas encore disponible.',
+    finals: 'Phase finale',
     finalsWaiting: {
       unassigned:
         'Nommez et affectez toutes les équipes à une poule pour établir les tableaux finaux.',
@@ -97,15 +94,18 @@ export const PLAKONDO_TEXT: Record<
         'La répartition des équipes ne permet pas un principal complet sans exempt avec tous les premiers et deuxièmes. Revoyez la répartition des poules.',
     },
     bye: 'Exempt',
-    places: 'places',
     qualification: (group, position) => `Poule ${group} · place ${position}`,
     matchWinner: (match) => `Vainqueur du match ${match}`,
     finalMatch: (match) => `Match ${match}`,
-    finalBracket: (number) =>
-      number === 1 ? 'Tableau principal' : `Tableau secondaire ${number - 1}`,
+    finalBracket: (number) => (number === 1 ? 'Principale' : 'Consolante'),
     finalRound: (matches) => (matches === 1 ? 'Finale' : `1/${matches} de finale`),
     previousGroup: 'Poule précédente',
     nextGroup: 'Poule suivante',
+    previousBracket: 'Tableau précédent',
+    nextBracket: 'Tableau suivant',
+    fullscreenFallback:
+      'Le plein écran natif est indisponible. La présentation reste affichée dans la page.',
+    fullscreenExitError: 'Impossible de quitter le plein écran. Utilisez la touche Échap.',
     fullscreen: 'Plein écran',
     exitFullscreen: 'Quitter le plein écran',
     pause: 'Pause',
@@ -160,10 +160,6 @@ export const PLAKONDO_TEXT: Record<
     groups: 'Multzoak',
     tournament: 'Txapelketa',
     finals: 'Azken koadroak',
-    finalsRules:
-      'Multzo bakoitzeko lehen bi taldeak koadro nagusira sailkatzen dira; hirugarren onenek eta, beharrezkoa bada, laugarrenek osatzen dute, salbuespenik gabe. Gainerako taldeak bigarren mailako koadroetan banatzen dira, nagusia baino handiagoak izan gabe. Lehentasuna: multzoko postua, garaipenak, bonusak, puntu aldea, lortutako puntuak eta jasotako puntu gutxien. Sailkapen onena duten taldeek salbuespena dute.',
-    finalsPreview:
-      'Multzoetako emaitzetatik kalkulatutako koadroak. Hurrengo txandek espero diren irabazleak erakusten dituzte; azken faseetako puntuazioak ezin dira oraindik sartu.',
     finalsWaiting: {
       unassigned: 'Eman izena eta esleitu talde guztiak multzo bati azken koadroak osatzeko.',
       unfinished: 'Amaitu multzoetako partida guztiak azken koadroak osatzeko.',
@@ -171,7 +167,6 @@ export const PLAKONDO_TEXT: Record<
         'Taldeen banaketak ez du salbuespenik gabeko koadro nagusi osoa ahalbidetzen lehen eta bigarren guztiekin. Berrikusi multzoen banaketa.',
     },
     bye: 'Salbuetsia',
-    places: 'leku',
     qualification: (group, position) => `${group}. multzoa · ${position}. postua`,
     matchWinner: (match) => `${match}. partidaren irabazlea`,
     finalMatch: (match) => `${match}. partida`,
@@ -180,6 +175,10 @@ export const PLAKONDO_TEXT: Record<
     finalRound: (matches) => (matches === 1 ? 'Finala' : `Finalaren 1/${matches}`),
     previousGroup: 'Aurreko multzoa',
     nextGroup: 'Hurrengo multzoa',
+    previousBracket: 'Aurreko koadroa',
+    nextBracket: 'Hurrengo koadroa',
+    fullscreenFallback: 'Pantaila osoa ez dago erabilgarri. Aurkezpena orrian erakusten da.',
+    fullscreenExitError: 'Ezin da pantaila osotik irten. Erabili Esc tekla.',
     fullscreen: 'Pantaila osoa',
     exitFullscreen: 'Irten pantaila osotik',
     pause: 'Pausatu',

@@ -99,8 +99,10 @@ function createBracket(teams: readonly QualifiedTeam[], size: number): FinalBrac
   for (let width = 4; width <= size; width *= 2) {
     seeds = seeds.flatMap((seed) => [seed, width + 1 - seed]);
   }
-  let slots: BracketSlot[] = seeds.map((seed) =>
-    seed <= teams.length ? { kind: 'team', team: teams[seed - 1] } : { kind: 'bye' },
+  const byeCount = size - teams.length;
+  const exempt = new Set(teams.slice(0, byeCount));
+  let slots: BracketSlot[] = placeTeams(teams, seeds, teams.length, byeCount, exempt).map((team) =>
+    team ? { kind: 'team', team } : { kind: 'bye' },
   );
   const rounds: BracketMatch[][] = [];
   let number = 1;
@@ -124,4 +126,117 @@ function createBracket(teams: readonly QualifiedTeam[], size: number): FinalBrac
     slots = next;
   }
   return { size, teams, rounds };
+}
+
+interface Placement {
+  readonly teams: readonly QualifiedTeam[];
+  readonly cost: readonly [
+    rematches: number,
+    bestPairTogether: number,
+    topSeedChanges: number,
+    seedChanges: number,
+  ];
+}
+
+function placeTeams(
+  teams: readonly QualifiedTeam[],
+  seeds: readonly number[],
+  seedLimit: number,
+  byeCount: number,
+  exempt: ReadonlySet<QualifiedTeam>,
+): (QualifiedTeam | undefined)[] {
+  const occupied = seeds.filter((seed) => seed <= seedLimit).sort((a, b) => a - b);
+  const bySeed = new Map(teams.map((team, index) => [occupied[index], team]));
+  if (seeds.length <= 2 || new Set(teams.map((team) => team.group)).size === teams.length) {
+    return seeds.map((seed) => bySeed.get(seed));
+  }
+
+  const groups = new Map<number, QualifiedTeam[]>();
+  for (const team of teams) {
+    const group = groups.get(team.group) ?? [];
+    group.push(team);
+    groups.set(team.group, group);
+  }
+
+  const leftSeeds = seeds.slice(0, seeds.length / 2);
+  const rightSeeds = seeds.slice(seeds.length / 2);
+  const preferredOnLeft = new Set(leftSeeds.map((seed) => bySeed.get(seed)));
+  const leftSlots = leftSeeds.filter((seed) => seed <= seedLimit).length;
+  const leftByes = leftSeeds.filter((seed) => seed <= byeCount).length;
+  const rightSlots = teams.length - leftSlots;
+  const rightByes = rightSeeds.filter((seed) => seed <= byeCount).length;
+  let placements = new Map<string, Placement>([['0:0', { teams: [], cost: [0, 0, 0, 0] }]]);
+  let processed = 0;
+  let processedExempt = 0;
+  for (const group of groups.values()) {
+    const next = new Map<string, Placement>();
+    processed += group.length;
+    processedExempt += group.filter((team) => exempt.has(team)).length;
+    // Pool groups have at most four teams, so enumerate their possible splits.
+    for (let mask = 0; mask < 2 ** group.length; mask++) {
+      const selected = group.filter((_, index) => (mask & (1 << index)) !== 0);
+      const selectedExempt = selected.filter((team) => exempt.has(team)).length;
+      const rightCount = group.length - selected.length;
+      const rematches =
+        (selected.length * (selected.length - 1) + rightCount * (rightCount - 1)) / 2;
+      const bestPairTogether = group.length > 1 && Boolean(mask & 1) === Boolean(mask & 2) ? 1 : 0;
+      const changed = group.filter(
+        (team, index) => Boolean(mask & (1 << index)) !== preferredOnLeft.has(team),
+      );
+      for (const [key, placement] of placements) {
+        const [count, byes] = key.split(':').map(Number);
+        const total = count + selected.length;
+        const totalByes = byes + selectedExempt;
+        if (
+          total > leftSlots ||
+          totalByes > leftByes ||
+          processed - total > rightSlots ||
+          processedExempt - totalByes > rightByes
+        )
+          continue;
+        const candidate: Placement = {
+          teams: [...placement.teams, ...selected],
+          cost: [
+            placement.cost[0] + rematches,
+            placement.cost[1] + bestPairTogether,
+            placement.cost[2] +
+              changed.filter((team) => team === teams[0] || team === teams[1]).length,
+            placement.cost[3] + changed.length,
+          ],
+        };
+        const state = `${total}:${totalByes}`;
+        const existing = next.get(state);
+        if (!existing || comparePlacement(candidate, existing) < 0) next.set(state, candidate);
+      }
+    }
+    placements = next;
+  }
+  const placement = placements.get(`${leftSlots}:${leftByes}`);
+  if (!placement) throw new Error('Cannot place teams while preserving the highest-ranked byes.');
+  const left = new Set(placement.teams);
+  return [
+    ...placeTeams(
+      teams.filter((team) => left.has(team)),
+      leftSeeds,
+      seedLimit,
+      byeCount,
+      exempt,
+    ),
+    ...placeTeams(
+      teams.filter((team) => !left.has(team)),
+      rightSeeds,
+      seedLimit,
+      byeCount,
+      exempt,
+    ),
+  ];
+}
+
+function comparePlacement(first: Placement, second: Placement): number {
+  return (
+    first.cost[0] - second.cost[0] ||
+    first.cost[1] - second.cost[1] ||
+    first.cost[2] - second.cost[2] ||
+    first.cost[3] - second.cost[3]
+  );
 }

@@ -30,9 +30,9 @@ describe('App', () => {
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.brand-name')?.textContent).toContain('Patxondo');
-    expect(compiled.querySelector('.brand[href="/"] img')?.getAttribute('src')).toBe(
-      'patxondo.svg',
-    );
+    const logo = compiled.querySelector('a.brand-mark[href="/"]');
+    expect(logo?.getAttribute('aria-label')).toBe('Liste des outils');
+    expect(logo?.querySelector('img')?.getAttribute('src')).toBe('patxondo.svg');
     expect(compiled.querySelector('.site-header nav')).toBeNull();
   });
 
@@ -49,7 +49,7 @@ describe('App', () => {
     expect(localStorage.getItem('patxondo.theme')).toBe('dark');
   });
 
-  it('uses the Plakondo title on tool routes and Patxondo on the portal', async () => {
+  it('returns to the tool list from the logo and preserves the title navigation', async () => {
     const router = TestBed.inject(Router);
     router.resetConfig([
       { path: '', component: StubPage },
@@ -58,19 +58,31 @@ describe('App', () => {
     ]);
     const fixture = TestBed.createComponent(App);
     fixture.detectChanges();
+    const header = fixture.nativeElement as HTMLElement;
+    const logo = () => header.querySelector<HTMLAnchorElement>('a.brand-mark')!;
+    const title = () => header.querySelector<HTMLAnchorElement>('a.brand-name')!;
 
     await router.navigateByUrl('/plakondo/events/test');
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.brand-name')?.textContent).toBe('Plakondo');
-    expect(fixture.nativeElement.querySelector('.brand')?.getAttribute('href')).toBe('/plakondo');
+    expect(title().textContent).toBe('Plakondo');
     TestBed.inject(PageTitleService).title.set('Tournoi');
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.page-title')?.textContent?.trim()).toBe('- Tournoi');
+    expect(header.querySelector('.page-title')?.textContent?.trim()).toBe('- Tournoi');
 
-    await router.navigateByUrl('/');
+    title().click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/plakondo');
+    logo().click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/');
+
+    await router.navigateByUrl('/plakondo/events/test');
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.brand-name')?.textContent).toBe('Patxondo');
-    expect(fixture.nativeElement.querySelector('.page-title')).toBeNull();
+    logo().click();
+    await fixture.whenStable();
+    expect(router.url).toBe('/');
+    expect(title().textContent).toBe('Patxondo');
+    expect(header.querySelector('.page-title')).toBeNull();
   });
 
   it('switches the language using the header controls', async () => {

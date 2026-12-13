@@ -135,7 +135,9 @@ describe('event team setup', () => {
   it('displays final brackets only after pool results are complete and recomputes on updates', () => {
     const fixture = create();
     const page: HTMLElement = fixture.nativeElement;
-    page.querySelector<HTMLButtonElement>('#event-tab-finals')?.click();
+    const finalsTab = page.querySelector<HTMLButtonElement>('#event-tab-finals')!;
+    expect(finalsTab.textContent?.trim()).toBe('Phase finale');
+    finalsTab.click();
     fixture.detectChanges();
     const panel = page.querySelector<HTMLElement>('#event-panel-finals')!;
     expect(panel.hidden).toBe(false);
@@ -158,11 +160,16 @@ describe('event team setup', () => {
     ];
     emitSetup({ revision: 2, teams, scores });
     fixture.detectChanges();
-    expect(panel.querySelectorAll('article')).toHaveLength(2);
-    expect(panel.querySelectorAll('article')[0].textContent).toContain('Tableau principal');
+    expect(panel.querySelectorAll('article')).toHaveLength(1);
+    expect(panel.querySelectorAll('article h2')[0].textContent?.trim()).toBe('Principale');
     expect(panel.querySelectorAll('article')[0].textContent).toContain('Vainqueur du match');
-    expect(panel.querySelectorAll('article')[1].textContent).toContain('Tableau secondaire 1');
-    expect(panel.querySelectorAll('.round')).toHaveLength(3);
+    expect(panel.querySelectorAll('.round')).toHaveLength(2);
+    const navigation = panel.querySelector<HTMLSelectElement>('.navigation select')!;
+    navigation.value = '1';
+    navigation.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(panel.querySelector('article h2')?.textContent?.trim()).toBe('Consolante');
+    expect(panel.querySelectorAll('.round')).toHaveLength(1);
     emitSetup({ revision: 3, teams, scores: scores.slice(1) });
     fixture.detectChanges();
     expect(panel.querySelectorAll('article')).toHaveLength(0);

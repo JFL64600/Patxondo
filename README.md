@@ -26,9 +26,10 @@ The development server is available at `http://localhost:4200/`.
 - `src/app/core` — cross-tool services, as they are introduced.
 
 The home page is `/`; the Plakondo tool starts at `/plakondo`. Tool routes are lazy-loaded.
-Events can be searched and opened at `/plakondo/events/:id`. The event name appears in the header;
-clicking Plakondo from an event returns to the event list. The common event creation panel accepts
-additional tool-specific fields.
+Events can be searched and opened at `/plakondo/events/:id`. The header logo always links back to
+the list of tools, while clicking the Plakondo title from an event returns to the event list.
+The event name appears in the header. The common event creation panel accepts additional
+tool-specific fields.
 The portal's restrained layout is inspired by Gaia. Its default brick-red palette is based on the
 Patxondo SVG supplied for the project.
 The header offers French and Basque language selection and switches between the default light theme
@@ -56,16 +57,24 @@ towards the ranking once both scores are entered. Clear a team's scores before m
 group or removing it. Team slots are created atomically with the event, and groups are derived from
 the team count. Team assignments and scores are saved
 automatically in `events/{id}/setup/current`; older events acquire a setup on their first edit.
-The **Tableaux finaux** tab derives single-elimination brackets once every team is named and
+The **Phase finale** tab shows one bracket at a time, with arrow buttons and a selector for
+switching between Principale and Consolante, without rule descriptions or team/place counters.
+Its fullscreen presentation offers arrows, slide indicators, play/pause, and Escape to exit.
+It cycles between brackets every five seconds and stops when the tab is hidden or results become
+incomplete. It derives single-elimination brackets once every team is named and
 assigned and every group match is finished. All group winners and runners-up enter the main
 bracket, completed to the next power of two by the best third-place teams, then fourth-place
 teams if necessary. The main bracket never has byes; an impossible group distribution is reported
 instead of dropping an automatically qualified team. Remaining teams enter secondary brackets
-no larger than the main bracket. The last incomplete bracket uses byes for its highest seeds.
+no larger than the main bracket.
 Seeding compares group position, wins, bonuses, point difference, points scored, then fewest
 points conceded (team name and ID break exact ties). Group rankings retain their existing rules.
-Seeds are distributed so the highest seeds meet only in later rounds. All rounds through the
-final are displayed, with bye recipients automatically advanced. Brackets are derived from the
+Byes always go to the highest-ranked teams and advance them automatically. With those byes fixed,
+placement minimizes potential same-group encounters in each half, then in each smaller section.
+The two highest-ranked teams from a group are separated when possible; with three or four teams
+from a group, different quarters are preferred. Group separation never takes a bye away from a
+higher-ranked team, so an earlier encounter can be unavoidable in an incomplete bracket.
+All rounds through the final are displayed. Brackets are derived from the
 saved pool results, so they need no separate storage and update when those results change.
 Final-phase score entry is not yet available.
 The save transaction checks a revision to prevent overwriting concurrent edits. Deleting an event

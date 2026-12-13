@@ -4,15 +4,18 @@
 
 ### Phases finales
 
+- [ ] Enregistrer dans Firestore les tableaux de phase finale lorsque l’organisateur les valide.
+      Avant validation, conserver un aperçu recalculé à partir des résultats de poule. Après
+      validation, conserver les qualifiés, leur placement, les exempts et les identifiants des
+      matchs, sans recalcul automatique si les résultats de poule changent. Si des scores de phase
+      finale ont été saisis, demander une confirmation explicite avant de régénérer les tableaux
+      et préciser que ces scores seront perdus.
 - [ ] Permettre la saisie des scores des matchs de phase finale.
-- [ ] Définir la règle de placement et de confrontation des équipes issues d’une même poule.
-- [ ] Ajouter un mode plein écran pour les phases finales.
-- [ ] Revoir la présentation des tableaux finaux.
-
-### Interface
-
-- [ ] Identifier les libellés à modifier et ceux à supprimer.
-- [ ] Rendre le titre et l’icône cliquables. Préciser les éléments concernés et l’action attendue au clic.
+- [x] Attribuer les exempts aux équipes les mieux classées, puis répartir les équipes d’une même
+      poule pour qu’elles se rencontrent le plus tard possible, sans réattribuer les exempts.
+- [x] Ajouter un mode plein écran pour les phases finales avec navigation et lecture/pause.
+- [x] Présenter un tableau à la fois, avec flèches et sélecteur, sans règles affichées ni compteurs
+      d’équipes et de places.
 
 ### Gestion des équipes
 
