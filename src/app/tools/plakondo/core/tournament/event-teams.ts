@@ -1,4 +1,10 @@
-import { evaluateMatchScore, GROUP_SIZE, MAX_SCORE, MIN_SCORE } from './tournament';
+import {
+  evaluateMatchScore,
+  GROUP_SIZE,
+  MAX_SCORE,
+  MIN_SCORE,
+  type Match,
+} from './tournament';
 import { isValidTeamCount } from './event-validation';
 
 export const TEAM_NAME_MAX_LENGTH = 80;
@@ -19,6 +25,17 @@ export interface EventMatchScore {
   readonly second: number;
   readonly scoreA: number | null;
   readonly scoreB: number | null;
+}
+
+export function withEventMatchScores(
+  matches: readonly Match[],
+  scores: readonly EventMatchScore[],
+): readonly Match[] {
+  const scoreMap = new Map(scores.map((score) => [`${score.first}:${score.second}`, score]));
+  return matches.map((match) => {
+    const score = scoreMap.get(`${match.teamAId}:${match.teamBId}`);
+    return { ...match, scoreA: score?.scoreA ?? null, scoreB: score?.scoreB ?? null };
+  });
 }
 
 export function isEventMatchScore(value: unknown): value is EventMatchScore {

@@ -42,52 +42,113 @@ describe('final phase presentation', () => {
   it('shows one bracket at a time without explanatory paragraphs or team and place counts', () => {
     const fixture = create();
     const page: HTMLElement = fixture.nativeElement;
-    const title = () => page.querySelector('h2')?.textContent?.trim();
     const [previous, next] = page.querySelectorAll<HTMLButtonElement>('.step');
-    expect(title()).toBe('Principale');
+    expect(page.querySelector('h2')).toBeNull();
+    expect(page.querySelector('select')?.getAttribute('aria-label')).toBe('Phases finales');
     expect(page.querySelectorAll('article')).toHaveLength(1);
     expect(page.querySelectorAll('p')).toHaveLength(0);
     expect(previous.disabled).toBe(true);
     expect(next.disabled).toBe(false);
     next.click();
     fixture.detectChanges();
-    expect(title()).toBe('Consolante');
+    expect((page.querySelector('select') as HTMLSelectElement).value).toBe('1');
     expect(next.disabled).toBe(true);
     expect(page.querySelector('.bye')).not.toBeNull();
     previous.click();
     fixture.detectChanges();
-    expect(title()).toBe('Principale');
+    expect((page.querySelector('select') as HTMLSelectElement).value).toBe('0');
+  });
+
+  it('faces both bracket halves towards a single central final without changing matches', () => {
+    const fixture = create();
+    const page: HTMLElement = fixture.nativeElement;
+    const columns = Array.from(page.querySelectorAll('.round'));
+    expect(columns.map((column) => column.querySelectorAll('li').length)).toEqual([2, 1, 1, 1, 2]);
+    expect(columns.map((column) => column.className)).toEqual([
+      'round left',
+      'round left',
+      'round final',
+      'round right',
+      'round right',
+    ]);
+    expect(
+      columns.map((column) =>
+        Array.from(column.querySelectorAll('li > small'), (label) => label.textContent?.trim()),
+      ),
+    ).toEqual([
+      ['Partie 1', 'Partie 2'],
+      ['Partie 5'],
+      ['Partie 7'],
+      ['Partie 6'],
+      ['Partie 3', 'Partie 4'],
+    ]);
+    expect(columns[2].textContent).toContain('Vainqueur de la partie 5');
+    expect(columns[2].textContent).toContain('Vainqueur de la partie 6');
+  });
+
+  it('places the match label above the card containing both slots', () => {
+    const fixture = create();
+    const page: HTMLElement = fixture.nativeElement;
+    const label = page.querySelector('.round li > .match-label');
+    expect(label?.textContent?.trim()).toBe('Partie 1');
+    expect(label?.nextElementSibling?.matches('.match-card')).toBe(true);
+    expect(label?.nextElementSibling?.querySelectorAll('.slot')).toHaveLength(2);
+  });
+
+  it('only shows group and placement in team tooltips outside fullscreen', () => {
+    const fixture = create();
+    const page: HTMLElement = fixture.nativeElement;
+    const firstTeam = () => page.querySelector('.slot strong');
+    expect(firstTeam()?.getAttribute('title')).toMatch(/^Poule \d+ · place \d+$/);
+    expect(page.querySelector('.bracket')?.textContent).not.toContain(' · place ');
+    page.querySelector<HTMLButtonElement>('.fullscreen')!.click();
+    fixture.detectChanges();
+    expect(firstTeam()).not.toBeNull();
+    expect(page.querySelector('.slot strong[title]')).toBeNull();
+    expect(page.querySelector('.bracket')?.textContent).not.toContain(' · place ');
+    page.querySelector<HTMLButtonElement>('.close')!.click();
+    fixture.detectChanges();
+    expect(firstTeam()?.getAttribute('title')).toMatch(/^Poule \d+ · place \d+$/);
+  });
+
+  it('shows only the central final for a two-team bracket', () => {
+    state.teams.set(teams.slice(0, 4));
+    state.scores.set(scores.filter((score) => score.second < 4));
+    const fixture = create();
+    const page: HTMLElement = fixture.nativeElement;
+    expect(page.querySelectorAll('.round')).toHaveLength(1);
+    expect(page.querySelectorAll('.round.final li')).toHaveLength(1);
+    expect(page.querySelectorAll('.round.left, .round.right')).toHaveLength(0);
   });
 
   it('presents the selected bracket with autoplay, pause, navigation, dots and exit', async () => {
     const fixture = create();
     const page: HTMLElement = fixture.nativeElement;
-    const title = () => page.querySelector('h2')?.textContent?.trim();
     page.querySelectorAll<HTMLButtonElement>('.step')[1].click();
     fixture.detectChanges();
     vi.useFakeTimers();
     page.querySelector<HTMLButtonElement>('.fullscreen')!.click();
     fixture.detectChanges();
     expect(page.classList).toContain('presenting');
-    expect(title()).toBe('Consolante');
+    expect(page.querySelector('h2')).toBeNull();
     expect(page.querySelectorAll('select')).toHaveLength(0);
     expect(page.querySelectorAll('.dot')).toHaveLength(2);
     expect(page.querySelectorAll('.dot')[1].getAttribute('aria-current')).toBe('true');
     await vi.advanceTimersByTimeAsync(5000);
     fixture.detectChanges();
-    expect(title()).toBe('Principale');
+    expect(page.querySelectorAll('.dot')[0].getAttribute('aria-current')).toBe('true');
     page.querySelector<HTMLButtonElement>('.play')!.click();
     fixture.detectChanges();
     expect(page.querySelector('.play')?.getAttribute('aria-label')).toBe('Lecture');
     await vi.advanceTimersByTimeAsync(10000);
     fixture.detectChanges();
-    expect(title()).toBe('Principale');
+    expect(page.querySelectorAll('.dot')[0].getAttribute('aria-current')).toBe('true');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
     fixture.detectChanges();
-    expect(title()).toBe('Consolante');
+    expect(page.querySelectorAll('.dot')[1].getAttribute('aria-current')).toBe('true');
     page.querySelectorAll<HTMLButtonElement>('.dot')[0].click();
     fixture.detectChanges();
-    expect(title()).toBe('Principale');
+    expect(page.querySelectorAll('.dot')[0].getAttribute('aria-current')).toBe('true');
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     fixture.detectChanges();
     expect(page.classList).not.toContain('presenting');

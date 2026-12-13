@@ -12,6 +12,11 @@ import {
 } from '@angular/core';
 import { LanguageService } from '../../core/preferences/language.service';
 import { EventTeamsStore } from './core/data/event-teams.store';
+import {
+  handleCarouselKeydown,
+  scheduleCarouselAdvance,
+} from './core/presentation/fullscreen-carousel';
+import { withEventMatchScores } from './core/tournament/event-teams';
 import { createFinalBrackets } from './core/tournament/final-brackets';
 import { PLAKONDO_TEXT } from './plakondo-text';
 
@@ -132,8 +137,12 @@ import { PLAKONDO_TEXT } from './plakondo-text';
         <ng-template #slot let-slot>
           @switch (slot.kind) {
             @case ('team') {
-              <strong>{{ slot.team.teamName }}</strong>
-              <small>{{ text().qualification(slot.team.group, slot.team.position) }}</small>
+              <strong
+                [attr.title]="
+                  presenting() ? null : text().qualification(slot.team.group, slot.team.position)
+                "
+                >{{ slot.team.teamName }}</strong
+              >
             }
             @case ('bye') {
               <span class="bye">{{ text().bye }}</span>
@@ -143,26 +152,32 @@ import { PLAKONDO_TEXT } from './plakondo-text';
             }
           }
         </ng-template>
-        @if (current(); as bracket) {
+        @if (current()) {
           <article>
-            <h2 aria-live="polite">{{ text().finalBracket(selected() + 1) }}</h2>
             <div class="bracket">
-              @for (round of bracket.rounds; track $index) {
-                <section class="round">
-                  <h3>{{ text().finalRound(round.length) }}</h3>
+              @for (column of columns(); track $index) {
+                <section
+                  class="round"
+                  [class.left]="column.side === 'left'"
+                  [class.right]="column.side === 'right'"
+                  [class.final]="column.side === 'final'"
+                >
+                  <h3>{{ text().finalRound(column.matchCount) }}</h3>
                   <ol>
-                    @for (match of round; track match.number) {
+                    @for (match of column.matches; track match.number) {
                       <li>
-                        <small>{{ text().finalMatch(match.number) }}</small>
-                        <div class="slot">
-                          <ng-container
-                            *ngTemplateOutlet="slot; context: { $implicit: match.first }"
-                          />
-                        </div>
-                        <div class="slot">
-                          <ng-container
-                            *ngTemplateOutlet="slot; context: { $implicit: match.second }"
-                          />
+                        <small class="match-label">{{ text().finalMatch(match.number) }}</small>
+                        <div class="match-card">
+                          <div class="slot">
+                            <ng-container
+                              *ngTemplateOutlet="slot; context: { $implicit: match.first }"
+                            />
+                          </div>
+                          <div class="slot">
+                            <ng-container
+                              *ngTemplateOutlet="slot; context: { $implicit: match.second }"
+                            />
+                          </div>
                         </div>
                       </li>
                     }
@@ -261,28 +276,31 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       border-color: var(--accent);
     }
     article {
-      margin-top: 1.5rem;
-    }
-    h2 {
-      color: var(--accent-strong);
-      font-size: 1.2rem;
-    }
-    .show h2 {
-      font-size: 2em;
+      margin-top: 0.5rem;
     }
     h3 {
       font-size: 1em;
+      margin-top: 0;
     }
     .bracket {
       display: flex;
-      gap: 1.25rem;
+      gap: 0.75rem;
       overflow-x: auto;
       padding-bottom: 1rem;
     }
     .round {
-      flex: 1 0 14rem;
+      flex: 1 0 6rem;
       display: flex;
       flex-direction: column;
+    }
+    .round h3 {
+      text-align: center;
+    }
+    .round.final .match-card {
+      border-color: var(--accent);
+    }
+    .round.right .slot {
+      text-align: right;
     }
     ol {
       display: flex;
@@ -294,10 +312,14 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       padding: 0;
       margin: 0;
     }
-    li {
+    .match-label {
+      display: block;
+      padding-inline: 0.5rem;
+    }
+    .match-card {
       border: 1px solid var(--line);
       border-radius: 0.5rem;
-      padding: 0.5rem;
+      padding-inline: 0.5rem;
     }
     .slot {
       display: flex;
@@ -334,6 +356,24 @@ export class EventFinals {
         : 0,
   });
   protected readonly current = computed(() => this.result().brackets[this.selected()] ?? null);
+  protected readonly columns = computed(() => {
+    const bracket = this.current();
+    if (!bracket) return [];
+    const rounds = bracket.rounds.slice(0, -1);
+    return [
+      ...rounds.map((round) => ({
+        side: 'left',
+        matchCount: round.length,
+        matches: round.slice(0, round.length / 2),
+      })),
+      { side: 'final', matchCount: 1, matches: bracket.rounds[bracket.rounds.length - 1] },
+      ...rounds.slice().reverse().map((round) => ({
+        side: 'right',
+        matchCount: round.length,
+        matches: round.slice(round.length / 2),
+      })),
+    ];
+  });
   protected readonly presenting = signal(false);
   protected readonly playing = signal(true);
   protected readonly presentationError = signal<string | null>(null);
@@ -352,8 +392,7 @@ export class EventFinals {
     effect((onCleanup) => {
       if (!this.presenting() || !this.playing() || this.result().brackets.length < 2) return;
       this.selected();
-      const timer = setTimeout(() => this.step(1), 5000);
-      onCleanup(() => clearTimeout(timer));
+      onCleanup(scheduleCarouselAdvance(() => this.step(1)));
     });
     inject(DestroyRef).onDestroy(() => {
       if (this.presenting()) this.stop();
@@ -406,21 +445,10 @@ export class EventFinals {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
-    if (!this.presenting()) return;
-    const target = event.target;
-    if (target instanceof HTMLElement) {
-      if (target.closest('input, select, textarea, [contenteditable="true"]')) return;
-      if (event.key === ' ' && target.closest('button')) return;
-    }
-    const actions: Record<string, () => void> = {
-      ArrowLeft: () => this.step(-1),
-      ArrowRight: () => this.step(1),
-      ' ': () => this.playing.update((value) => !value),
-      Escape: () => this.stop(),
-    };
-    const action = actions[event.key];
-    if (!action) return;
-    event.preventDefault();
-    action();
+    handleCarouselKeydown(event, this.presenting(), {
+      step: (offset) => this.step(offset),
+      togglePlayback: () => this.playing.update((value) => !value),
+      exit: () => this.stop(),
+    });
   }
 }

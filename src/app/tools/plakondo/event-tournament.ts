@@ -13,14 +13,17 @@ import {
 import { LanguageService } from '../../core/preferences/language.service';
 import { EventTeamsStore } from './core/data/event-teams.store';
 import {
+  handleCarouselKeydown,
+  scheduleCarouselAdvance,
+} from './core/presentation/fullscreen-carousel';
+import { withEventMatchScores } from './core/tournament/event-teams';
+import {
   createRoundRobinMatches,
   MAX_SCORE,
   MIN_SCORE,
   rankRoundRobin,
 } from './core/tournament/tournament';
 import { PLAKONDO_TEXT } from './plakondo-text';
-
-const SLIDE_DURATION_MS = 5000;
 
 @Component({
   selector: 'app-event-tournament',
@@ -31,8 +34,11 @@ const SLIDE_DURATION_MS = 5000;
     '(document:keydown)': 'onKeydown($event)',
   },
   template: `
-    <ng-template #standingsTable let-rows let-labelId="labelId">
-      <table [attr.aria-labelledby]="labelId">
+    <ng-template #standingsTable let-rows>
+      <table
+        [attr.aria-label]="text().standings"
+        [attr.title]="presenting() ? null : text().standings"
+      >
         <thead>
           <tr>
             <th scope="col">#</th>
@@ -161,11 +167,10 @@ const SLIDE_DURATION_MS = 5000;
           <h2 class="show-title" aria-live="polite">{{ text().group(current.number) }}</h2>
           <div class="overview">
             <section>
-              <h3>{{ text().matches }}</h3>
               @if (current.matches.length === 0) {
                 <p class="show-empty">{{ text().notEnoughTeams }}</p>
               }
-              <ol class="results">
+              <ol class="results" [attr.aria-label]="text().matches">
                 @for (match of current.matches; track match.teamAId + ':' + match.teamBId) {
                   <li>
                     <span
@@ -191,12 +196,8 @@ const SLIDE_DURATION_MS = 5000;
               </ol>
             </section>
             <section>
-              <h3 id="show-standings">{{ text().standings }}</h3>
               <ng-container
-                *ngTemplateOutlet="
-                  standingsTable;
-                  context: { $implicit: current.standings, labelId: 'show-standings' }
-                "
+                *ngTemplateOutlet="standingsTable; context: { $implicit: current.standings }"
               />
             </section>
           </div>
@@ -275,8 +276,7 @@ const SLIDE_DURATION_MS = 5000;
       } @else {
         <div class="overview">
           <section>
-            <h2>{{ text().matches }}</h2>
-            <ol class="matches">
+            <ol class="matches" [attr.aria-label]="text().matches" [title]="text().matches">
               @for (
                 match of matches();
                 track match.teamAId + ':' + match.teamBId;
@@ -312,13 +312,7 @@ const SLIDE_DURATION_MS = 5000;
             }
           </section>
           <section>
-            <h2 id="group-standings">{{ text().standings }}</h2>
-            <ng-container
-              *ngTemplateOutlet="
-                standingsTable;
-                context: { $implicit: standings(), labelId: 'group-standings' }
-              "
-            />
+            <ng-container *ngTemplateOutlet="standingsTable; context: { $implicit: standings() }" />
           </section>
         </div>
       }
@@ -379,9 +373,6 @@ const SLIDE_DURATION_MS = 5000;
       font-size: 2em;
       color: var(--accent);
       margin: 1rem 0 0.5rem;
-    }
-    h3 {
-      font-size: 1.2em;
     }
     .results {
       display: grid;
@@ -450,8 +441,8 @@ const SLIDE_DURATION_MS = 5000;
         grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
       }
     }
-    h2 {
-      font-size: 1.1rem;
+    .navigation + .overview {
+      margin-top: 1rem;
     }
     .matches {
       display: grid;
@@ -531,8 +522,7 @@ export class EventTournament {
     effect((onCleanup) => {
       if (!this.presenting() || !this.playing() || this.slides().length < 2) return;
       this.slideIndex();
-      const timer = setTimeout(() => this.step(1), SLIDE_DURATION_MS);
-      onCleanup(() => clearTimeout(timer));
+      onCleanup(scheduleCarouselAdvance(() => this.step(1)));
     });
     inject(DestroyRef).onDestroy(() => {
       if (this.presenting()) this.stop();
@@ -565,17 +555,11 @@ export class EventTournament {
   }
 
   protected onKeydown(event: KeyboardEvent): void {
-    if (!this.presenting()) return;
-    const actions: Record<string, () => void> = {
-      ArrowLeft: () => this.step(-1),
-      ArrowRight: () => this.step(1),
-      ' ': () => this.playing.update((value) => !value),
-      Escape: () => this.stop(),
-    };
-    const action = actions[event.key];
-    if (!action) return;
-    event.preventDefault();
-    action();
+    handleCarouselKeydown(event, this.presenting(), {
+      step: (offset) => this.step(offset),
+      togglePlayback: () => this.playing.update((value) => !value),
+      exit: () => this.stop(),
+    });
   }
 
   private groupTeams(number: number) {
@@ -588,23 +572,15 @@ export class EventTournament {
 
   private buildMatches(teams: { id: string; name: string }[]) {
     const allTeams = this.state.teams();
-    const scores = new Map(
-      this.state.scores().map((score) => [`${score.first}:${score.second}`, score]),
-    );
     const matches = createRoundRobinMatches(teams);
     // Keep the legacy order, with disjoint pairs in each round of a full group.
     const ordered =
       matches.length === 6 ? [0, 5, 1, 4, 2, 3].map((index) => matches[index]) : matches;
-    return ordered.map((match) => {
-      const score = scores.get(`${match.teamAId}:${match.teamBId}`);
-      return {
-        ...match,
-        nameA: allTeams[Number(match.teamAId)].name,
-        nameB: allTeams[Number(match.teamBId)].name,
-        scoreA: score?.scoreA ?? null,
-        scoreB: score?.scoreB ?? null,
-      };
-    });
+    return withEventMatchScores(ordered, this.state.scores()).map((match) => ({
+      ...match,
+      nameA: allTeams[Number(match.teamAId)].name,
+      nameB: allTeams[Number(match.teamBId)].name,
+    }));
   }
 
   protected selectGroup(event: Event): void {

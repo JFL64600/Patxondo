@@ -122,6 +122,9 @@ describe('event team setup', () => {
     fixture.detectChanges();
     const panel = page.querySelector<HTMLElement>('#event-panel-tournament')!;
     expect(panel.hidden).toBe(false);
+    expect(panel.querySelector('.overview :is(h2, h3)')).toBeNull();
+    expect(panel.querySelector('.matches')?.getAttribute('title')).toBe('Parties');
+    expect(panel.querySelector('table')?.getAttribute('title')).toBe('Classement');
     expect(panel.querySelectorAll('.matches li')).toHaveLength(6);
     panel.querySelectorAll('button')[1].click();
     fixture.detectChanges();
@@ -136,7 +139,7 @@ describe('event team setup', () => {
     const fixture = create();
     const page: HTMLElement = fixture.nativeElement;
     const finalsTab = page.querySelector<HTMLButtonElement>('#event-tab-finals')!;
-    expect(finalsTab.textContent?.trim()).toBe('Phase finale');
+    expect(finalsTab.textContent?.trim()).toBe('Phases finales');
     finalsTab.click();
     fixture.detectChanges();
     const panel = page.querySelector<HTMLElement>('#event-panel-finals')!;
@@ -161,14 +164,14 @@ describe('event team setup', () => {
     emitSetup({ revision: 2, teams, scores });
     fixture.detectChanges();
     expect(panel.querySelectorAll('article')).toHaveLength(1);
-    expect(panel.querySelectorAll('article h2')[0].textContent?.trim()).toBe('Principale');
-    expect(panel.querySelectorAll('article')[0].textContent).toContain('Vainqueur du match');
-    expect(panel.querySelectorAll('.round')).toHaveLength(2);
+    expect(panel.querySelector('article h2')).toBeNull();
+    expect(panel.querySelectorAll('article')[0].textContent).toContain('Vainqueur de la partie');
+    expect(panel.querySelectorAll('.round')).toHaveLength(3);
     const navigation = panel.querySelector<HTMLSelectElement>('.navigation select')!;
     navigation.value = '1';
     navigation.dispatchEvent(new Event('change'));
     fixture.detectChanges();
-    expect(panel.querySelector('article h2')?.textContent?.trim()).toBe('Consolante');
+    expect(navigation.value).toBe('1');
     expect(panel.querySelectorAll('.round')).toHaveLength(1);
     emitSetup({ revision: 3, teams, scores: scores.slice(1) });
     fixture.detectChanges();
@@ -200,6 +203,8 @@ describe('event team setup', () => {
     expect(show().querySelector('.play')?.getAttribute('aria-label')).toBe('Pause');
     expect(show().querySelector('.play svg path')?.getAttribute('d')).toBe('M8 5v14M16 5v14');
     expect(title()).toBe('Poule 1');
+    expect(show().querySelector('.overview :is(h2, h3)')).toBeNull();
+    expect(show().querySelector('.results[title], table[title]')).toBeNull();
     expect(show().querySelector('.results .winner')?.textContent).toBe('A');
     await vi.advanceTimersByTimeAsync(5000);
     fixture.detectChanges();
@@ -208,7 +213,7 @@ describe('event team setup', () => {
     expect(show().querySelectorAll('tbody tr')).toHaveLength(1);
     expect(
       show()
-        .querySelector('table[aria-labelledby="show-standings"] th:nth-child(2)')
+        .querySelector('table[aria-label="Classement"] th:nth-child(2)')
         ?.textContent?.trim(),
     ).toBe('Équipe');
     const key = (key: string) => {

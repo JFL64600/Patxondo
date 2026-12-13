@@ -1,4 +1,9 @@
-import { type EventMatchScore, type EventTeam, validateEventScores } from './event-teams';
+import {
+  type EventMatchScore,
+  type EventTeam,
+  validateEventScores,
+  withEventMatchScores,
+} from './event-teams';
 import { createRoundRobinMatches, rankRoundRobin, type Standing } from './tournament';
 
 export interface QualifiedTeam extends Standing {
@@ -58,13 +63,9 @@ export function createFinalBrackets(
     group.push({ id: String(index), name: team.name.trim() });
     groups.set(team.group, group);
   });
-  const scoreMap = new Map(scores.map((score) => [`${score.first}:${score.second}`, score]));
   const qualified: QualifiedTeam[] = [];
   for (const [number, group] of groups) {
-    const matches = createRoundRobinMatches(group).map((match) => {
-      const score = scoreMap.get(`${match.teamAId}:${match.teamBId}`);
-      return { ...match, scoreA: score?.scoreA ?? null, scoreB: score?.scoreB ?? null };
-    });
+    const matches = withEventMatchScores(createRoundRobinMatches(group), scores);
     if (matches.some((match) => match.scoreA === null || match.scoreB === null)) {
       return { status: 'unfinished', brackets: [] };
     }

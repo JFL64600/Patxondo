@@ -52,13 +52,17 @@ and assign teams manually; the assignment menu shows the group number or a dash 
 New events accept between 1 and 64 teams. Existing events remain readable if they exceed this
 limit. The **Poules** tab shows `ceil(teamCount / 4)` groups with four places each; unfilled places
 are left blank. The **Déroulé** tab shows one group at a time, with the matches between its assigned
-teams and a live group ranking. Scores run from 0 to 13, ties are not allowed, and a match counts
+teams and a live group ranking. The match list and standings have hover labels in the workspace
+instead of visible headings. Scores run from 0 to 13, ties are not allowed, and a match counts
 towards the ranking once both scores are entered. Clear a team's scores before moving it to another
 group or removing it. Team slots are created atomically with the event, and groups are derived from
 the team count. Team assignments and scores are saved
 automatically in `events/{id}/setup/current`; older events acquire a setup on their first edit.
-The **Phase finale** tab shows one bracket at a time, with arrow buttons and a selector for
+The **Phases finales** tab shows one bracket at a time, with arrow buttons and a selector for
 switching between Principale and Consolante, without rule descriptions or team/place counters.
+Each bracket displays its two halves facing each other, progressing from the outer rounds towards
+a single final in the center, both in the workspace and in fullscreen. Match numbers appear above
+their cards. A team's pool and finishing position are shown only on hover in the workspace.
 Its fullscreen presentation offers arrows, slide indicators, play/pause, and Escape to exit.
 It cycles between brackets every five seconds and stops when the tab is hidden or results become
 incomplete. It derives single-elimination brackets once every team is named and
