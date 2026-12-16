@@ -6,9 +6,12 @@ import {
   finishRound,
   localVideos,
   normalizeName,
+  PARTICIPANT_NAME_MAX_LENGTH,
+  validateParticipantName,
   type Draw,
   type DrawError,
   type LocalVideo,
+  type ParticipantNameError,
 } from './core/karaokondo-session';
 import { KaraokondoStore } from './core/karaokondo.store';
 import { KARAOKONDO_TEXT } from './karaokondo-text';
@@ -35,7 +38,8 @@ export class Karaokondo {
   protected readonly started = signal(false);
   protected readonly fullscreen = signal(false);
   protected readonly fullscreenError = signal(false);
-  protected readonly nameError = signal<'emptyName' | 'duplicateName' | null>(null);
+  protected readonly nameMaxLength = PARTICIPANT_NAME_MAX_LENGTH;
+  protected readonly nameError = signal<ParticipantNameError | null>(null);
   protected readonly stageError = signal<DrawError | 'playbackError' | null>(null);
   protected readonly recentRounds = computed(() => [...this.store.session().history].reverse());
   private timer: ReturnType<typeof setInterval> | undefined;
@@ -54,22 +58,15 @@ export class Karaokondo {
   protected addParticipant(event: SubmitEvent, input: HTMLInputElement): void {
     event.preventDefault();
     if (this.playback()) return;
-    const name = input.value.trim().replace(/\s+/g, ' ');
-    if (!name) {
-      this.nameError.set('emptyName');
-      return;
-    }
-    if (
-      this.store
-        .session()
-        .participants.some((person) => normalizeName(person.name) === normalizeName(name))
-    ) {
-      this.nameError.set('duplicateName');
+    const names = new Set(this.store.session().participants.map(({ name }) => normalizeName(name)));
+    const result = validateParticipantName(input.value, names);
+    if (typeof result === 'string') {
+      this.nameError.set(result);
       return;
     }
     this.store.update((session) => ({
       ...session,
-      participants: [...session.participants, { name, present: true }],
+      participants: [...session.participants, { name: result.name, present: true }],
     }));
     input.value = '';
     this.nameError.set(null);

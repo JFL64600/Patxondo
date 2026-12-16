@@ -1,7 +1,7 @@
 import {
-  calculateStandings,
-  createGroupMatches,
+  createRoundRobinMatches,
   evaluateMatchScore,
+  rankRoundRobin,
   type Match,
   type Team,
 } from './tournament';
@@ -15,7 +15,7 @@ const teams: readonly Team[] = [
 
 describe('tournament rules', () => {
   it('creates exactly one match for every pair in a four-team group', () => {
-    const matches = createGroupMatches(teams);
+    const matches = createRoundRobinMatches(teams);
     const pairs = matches.map(({ teamAId, teamBId }) => [teamAId, teamBId].sort().join(':'));
 
     expect(matches).toHaveLength(6);
@@ -23,10 +23,10 @@ describe('tournament rules', () => {
     expect(matches.every(({ scoreA, scoreB }) => scoreA === null && scoreB === null)).toBe(true);
   });
 
-  it('rejects groups that do not have four distinct teams', () => {
-    expect(() => createGroupMatches(teams.slice(0, 3))).toThrow(RangeError);
-    expect(() => createGroupMatches([...teams.slice(0, 3), teams[0]])).toThrow(RangeError);
-    expect(() => calculateStandings(teams.slice(0, 3), [])).toThrow(RangeError);
+  it('rejects duplicate teams when generating matches or standings', () => {
+    const duplicateTeams = [...teams.slice(0, 3), teams[0]];
+    expect(() => createRoundRobinMatches(duplicateTeams)).toThrow(RangeError);
+    expect(() => rankRoundRobin(duplicateTeams, [])).toThrow(RangeError);
   });
 
   it('rejects invalid scores and draws, and awards a bonus only to a winner on 13', () => {
@@ -56,13 +56,13 @@ describe('tournament rules', () => {
       'b:d': [10, 11],
       'c:d': [8, 3],
     };
-    const matches = createGroupMatches(teams).map((match) => ({
+    const matches = createRoundRobinMatches(teams).map((match) => ({
       ...match,
       scoreA: scores[`${match.teamAId}:${match.teamBId}`][0],
       scoreB: scores[`${match.teamAId}:${match.teamBId}`][1],
     }));
 
-    const standings = calculateStandings(teams, matches);
+    const standings = rankRoundRobin(teams, matches);
 
     expect(standings.map(({ teamId }) => teamId)).toEqual(['c', 'b', 'a', 'd']);
     expect(standings[1]).toMatchObject({
@@ -97,7 +97,7 @@ describe('tournament rules', () => {
       },
     ];
 
-    const standings = calculateStandings(teams, matches);
+    const standings = rankRoundRobin(teams, matches);
 
     expect(standings.slice(0, 2).map(({ teamId }) => teamId)).toEqual(['a', 'c']);
     expect(standings[0].pointsConcededOnWins).toBe(12);
@@ -135,7 +135,7 @@ describe('tournament rules', () => {
       },
     ];
 
-    const standings = calculateStandings(teamsWithTiedResults, matches);
+    const standings = rankRoundRobin(teamsWithTiedResults, matches);
 
     expect(standings.slice(0, 2).map(({ teamId }) => teamId)).toEqual(['a', 'z']);
     expect(standings[0].matchesPlayed).toBe(1);
@@ -143,13 +143,13 @@ describe('tournament rules', () => {
   });
 
   it('rejects duplicate pairings and scores that cannot be ranked', () => {
-    const [match] = createGroupMatches(teams);
+    const [match] = createRoundRobinMatches(teams);
     const duplicate: Match = { ...match, id: 'duplicate' };
     const draw: Match = { ...match, scoreA: 6, scoreB: 6 };
 
-    expect(() => calculateStandings(teams, [match, duplicate])).toThrow(
+    expect(() => rankRoundRobin(teams, [match, duplicate])).toThrow(
       'more than one match between the same teams',
     );
-    expect(() => calculateStandings(teams, [draw])).toThrow('draw-not-allowed');
+    expect(() => rankRoundRobin(teams, [draw])).toThrow('draw-not-allowed');
   });
 });

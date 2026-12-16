@@ -13,7 +13,10 @@ describe('Home', () => {
     await fixture.whenStable();
     const home = fixture.nativeElement as HTMLElement;
     const tiles = Array.from(home.querySelectorAll<HTMLAnchorElement>('.tool-card'));
-    expect(tiles.map((tile) => tile.textContent?.trim())).toEqual(['Plakondo', 'Karaokondo']);
+    expect(tiles.map((tile) => tile.querySelector('strong')?.textContent?.trim())).toEqual([
+      'Plakondo',
+      'Karaokondo',
+    ]);
     expect(tiles.map((tile) => tile.getAttribute('href'))).toEqual(['/plakondo', '/karaokondo']);
     expect(tiles.map((tile) => tile.querySelector('img')?.getAttribute('src'))).toEqual([
       'images/plakondo.svg',

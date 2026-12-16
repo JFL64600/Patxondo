@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -13,6 +13,7 @@ import {
 import { LanguageService } from '../../core/preferences/language.service';
 import { EventTeamsStore } from './core/data/event-teams.store';
 import {
+  createCarouselFullscreen,
   handleCarouselKeydown,
   scheduleCarouselAdvance,
 } from './core/presentation/fullscreen-carousel';
@@ -22,6 +23,7 @@ import {
   type FinalMatchParticipants,
   type FinalBracketScore,
 } from './core/tournament/final-brackets';
+import { isScoreInRange } from './core/tournament/tournament';
 import { PLAKONDO_TEXT } from './plakondo-text';
 import { ScoreSelect } from './score-select';
 
@@ -33,7 +35,7 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
   host: {
     '[class.presenting]': 'presenting()',
     tabindex: '-1',
-    '(document:fullscreenchange)': 'onFullscreenChange()',
+    '(document:fullscreenchange)': 'fullscreen.sync()',
     '(document:keydown)': 'onKeydown($event)',
   },
   template: `
@@ -432,7 +434,15 @@ export class EventFinals {
   protected readonly playing = signal(true);
   protected readonly presentationError = signal<string | null>(null);
   protected readonly scoreError = signal(false);
-  private nativeFullscreen = false;
+  protected readonly fullscreen = createCarouselFullscreen(
+    this.host.nativeElement,
+    inject(DOCUMENT),
+    () => this.stop(),
+    (action) =>
+      this.presentationError.set(
+        action === 'enter' ? this.text().fullscreenFallback : this.text().fullscreenExitError,
+      ),
+  );
 
   constructor() {
     effect((onCleanup) => {
@@ -480,11 +490,15 @@ export class EventFinals {
     const drafts = new Map(this.drafts());
     const scores = { ...this.scoresFor(matchNumber), [side]: score };
     const { scoreA, scoreB } = scores;
-    if (score !== null && !this.state.freezeFinalBrackets()) {
+    if (score !== null && !isScoreInRange(score)) {
       this.scoreError.set(true);
       return;
     }
     if ((scoreA === null) !== (scoreB === null)) {
+      if (score !== null && !this.state.freezeFinalBrackets()) {
+        this.scoreError.set(true);
+        return;
+      }
       drafts.set(key, { scores, base: match.score, teams: this.teamKey(match) });
       this.drafts.set(drafts);
       return;
@@ -517,29 +531,12 @@ export class EventFinals {
     this.playing.set(true);
     this.presenting.set(true);
     this.host.nativeElement.focus();
-    if (this.host.nativeElement.requestFullscreen) {
-      this.host.nativeElement
-        .requestFullscreen()
-        .catch(() => this.presentationError.set(this.text().fullscreenFallback));
-    }
+    void this.fullscreen.enter();
   }
 
   protected stop(): void {
     this.presenting.set(false);
-    this.nativeFullscreen = false;
-    if (document.fullscreenElement === this.host.nativeElement) {
-      document
-        .exitFullscreen()
-        .catch(() => this.presentationError.set(this.text().fullscreenExitError));
-    }
-  }
-
-  protected onFullscreenChange(): void {
-    if (document.fullscreenElement === this.host.nativeElement) {
-      this.nativeFullscreen = true;
-    } else if (this.nativeFullscreen) {
-      this.stop();
-    }
+    void this.fullscreen.exit();
   }
 
   protected onKeydown(event: KeyboardEvent): void {

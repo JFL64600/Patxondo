@@ -7,8 +7,6 @@ import {
 import {
   createRoundRobinMatches,
   evaluateMatchScore,
-  MAX_SCORE,
-  MIN_SCORE,
   rankRoundRobin,
   type Standing,
 } from './tournament';
@@ -113,10 +111,16 @@ export function isFinalBracketScore(value: unknown): value is FinalBracketScore 
     (value['bracket'] as number) >= 0 &&
     Number.isSafeInteger(value['match']) &&
     (value['match'] as number) >= 1 &&
-    isValidScore(value['scoreA']) &&
-    isValidScore(value['scoreB']) &&
-    evaluateMatchScore(value['scoreA'] as number, value['scoreB'] as number).valid
+    typeof value['scoreA'] === 'number' &&
+    typeof value['scoreB'] === 'number' &&
+    getFinalScoreWinner(value['scoreA'], value['scoreB']) !== null
   );
+}
+
+export function getFinalScoreWinner(scoreA: number | null, scoreB: number | null) {
+  if (scoreA === null || scoreB === null) return null;
+  const result = evaluateMatchScore(scoreA, scoreB);
+  return result.valid ? result.winner : null;
 }
 
 export function resolveFinalBracketMatches(
@@ -136,7 +140,8 @@ export function resolveFinalBracketMatches(
       if (first && match.second.kind === 'bye') winners.set(match.number, first);
       else if (second && match.first.kind === 'bye') winners.set(match.number, second);
       else if (first && second && score) {
-        winners.set(match.number, score.scoreA > score.scoreB ? first : second);
+        const winner = getFinalScoreWinner(score.scoreA, score.scoreB);
+        if (winner) winners.set(match.number, winner === 'teamA' ? first : second);
       }
     }
   }
@@ -238,12 +243,6 @@ function isValidSlot(
     default:
       return false;
   }
-}
-
-function isValidScore(value: unknown): value is number {
-  return (
-    typeof value === 'number' && Number.isInteger(value) && value >= MIN_SCORE && value <= MAX_SCORE
-  );
 }
 
 function resolveSlot(

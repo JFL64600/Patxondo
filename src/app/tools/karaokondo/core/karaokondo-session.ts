@@ -31,11 +31,25 @@ export interface Draw {
 }
 
 export type DrawError = 'noVideos' | 'noParticipants' | 'allSung';
+export type ParticipantNameError = 'emptyName' | 'nameTooLong' | 'duplicateName';
+export const PARTICIPANT_NAME_MAX_LENGTH = 80;
 
 const VIDEO_EXTENSION = /\.(mp4|webm|m4v|mkv)$/i;
 
 export function normalizeName(name: string): string {
   return name.normalize('NFD').replace(/\p{M}/gu, '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+export function validateParticipantName(
+  input: string,
+  existingKeys: ReadonlySet<string>,
+): { name: string; key: string } | ParticipantNameError {
+  const name = input.trim().replace(/\s+/g, ' ');
+  const key = normalizeName(name);
+  if (!key) return 'emptyName';
+  if (name.length > PARTICIPANT_NAME_MAX_LENGTH) return 'nameTooLong';
+  if (existingKeys.has(key)) return 'duplicateName';
+  return { name, key };
 }
 
 export function localVideos(files: ArrayLike<File>): LocalVideo[] {

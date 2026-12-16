@@ -1,4 +1,4 @@
-import { evaluateMatchScore, GROUP_SIZE, MAX_SCORE, MIN_SCORE, type Match } from './tournament';
+import { evaluateMatchScore, GROUP_SIZE, isScoreInRange, type Match } from './tournament';
 import { isValidTeamCount } from './event-validation';
 import type { FinalBracket, FinalBracketScore } from './final-brackets';
 
@@ -46,19 +46,9 @@ export function isEventMatchScore(value: unknown): value is EventMatchScore {
     typeof value.second === 'number' &&
     Number.isSafeInteger(value.second) &&
     'scoreA' in value &&
-    isOptionalScore(value.scoreA) &&
+    (value.scoreA === null || isScoreInRange(value.scoreA)) &&
     'scoreB' in value &&
-    isOptionalScore(value.scoreB)
-  );
-}
-
-function isOptionalScore(value: unknown): value is number | null {
-  return (
-    value === null ||
-    (typeof value === 'number' &&
-      Number.isInteger(value) &&
-      value >= MIN_SCORE &&
-      value <= MAX_SCORE)
+    (value.scoreB === null || isScoreInRange(value.scoreB))
   );
 }
 

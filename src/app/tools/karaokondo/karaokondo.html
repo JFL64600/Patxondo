@@ -52,7 +52,7 @@
             id="participant-name"
             [disabled]="busy"
             type="text"
-            maxlength="80"
+            [maxLength]="nameMaxLength"
             autocomplete="off"
             (input)="nameError.set(null)"
           />

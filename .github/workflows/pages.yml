@@ -24,8 +24,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - run: npm test -- --watch=false
-      - run: npm run build:pages
+      - run: npm run check
       - uses: actions/upload-pages-artifact@v5
         if: github.event_name != 'pull_request'
         with:

@@ -1,4 +1,5 @@
 import type { Language } from '../../core/preferences/language.service';
+import { PARTICIPANT_NAME_MAX_LENGTH } from './core/karaokondo-session';
 
 const FRENCH = {
   description: 'Choisissez les vidéos et les participants, puis lancez le tirage.',
@@ -17,6 +18,7 @@ const FRENCH = {
   present: (name: string) => `${name} — présent ce soir`,
   attendance: 'Cochez les personnes présentes ce soir.',
   emptyName: 'Saisissez un nom.',
+  nameTooLong: `Le nom ne doit pas dépasser ${PARTICIPANT_NAME_MAX_LENGTH} caractères.`,
   duplicateName: 'Ce nom est déjà dans la liste.',
   noParticipants: 'Ajoutez ou cochez au moins un participant pour tirer au sort.',
   stage: 'Écran de jeu',
@@ -59,6 +61,7 @@ export const KARAOKONDO_TEXT: Record<Language, typeof FRENCH> = {
     present: (name) => `${name} — gaur hemen`,
     attendance: 'Markatu gaur hemen daudenak.',
     emptyName: 'Idatzi izen bat.',
+    nameTooLong: `Izenak gehienez ${PARTICIPANT_NAME_MAX_LENGTH} karaktere izan ditzake.`,
     duplicateName: 'Izen hori zerrendan dago jada.',
     noParticipants: 'Gehitu edo markatu gutxienez parte-hartzaile bat zozketa egiteko.',
     stage: 'Jokoaren pantaila',

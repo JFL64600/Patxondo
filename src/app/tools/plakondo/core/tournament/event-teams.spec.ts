@@ -45,12 +45,12 @@ describe('event teams and groups', () => {
     ];
     const matches = createRoundRobinMatches(teams);
 
-    expect(
-      withEventMatchScores(matches, [{ first: 2, second: 5, scoreA: 13, scoreB: 7 }]),
-    ).toEqual([
-      { id: 'match-1', teamAId: '2', teamBId: '5', scoreA: 13, scoreB: 7 },
-      { id: 'match-2', teamAId: '2', teamBId: '8', scoreA: null, scoreB: null },
-      { id: 'match-3', teamAId: '5', teamBId: '8', scoreA: null, scoreB: null },
-    ]);
+    expect(withEventMatchScores(matches, [{ first: 2, second: 5, scoreA: 13, scoreB: 7 }])).toEqual(
+      [
+        { id: 'match-1', teamAId: '2', teamBId: '5', scoreA: 13, scoreB: 7 },
+        { id: 'match-2', teamAId: '2', teamBId: '8', scoreA: null, scoreB: null },
+        { id: 'match-3', teamAId: '5', teamBId: '8', scoreA: null, scoreB: null },
+      ],
+    );
   });
 });

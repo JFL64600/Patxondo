@@ -15,7 +15,8 @@ song goes into the night's history. Use **Nouvelle soirée** to clear the histor
 without losing the participant list.
 
 Videos are played from local files, never uploaded. The browser remembers participants and history;
-choose the video folder again after reloading. The [Karaokondo requirements](docs/cahier-des-charges-karaoke.md)
+an inconsistent saved session is reported instead of loading it. Choose the video folder again
+after reloading. The [Karaokondo requirements](docs/cahier-des-charges-karaoke.md)
 describe the planned Excel import, shared catalogue and advanced draw rules.
 
 ## Development
@@ -92,7 +93,7 @@ The two highest-ranked teams from a group are separated when possible; with thre
 from a group, different quarters are preferred. Group separation never takes a bye away from a
 higher-ranked team, so an earlier encounter can be unavoidable in an incomplete bracket.
 All rounds through the final are displayed. Before a score is entered, brackets are previews
-derived from the saved pool results. Typing the first final score freezes the brackets in the event
+derived from the saved pool results. Entering the first valid final score freezes the brackets in the event
 setup; later pool-result changes do not recalculate them. A match result is saved once both scores
 are valid. Team names and group assignments are locked once the brackets are frozen. Scores can be
 entered for a match once both teams are known, from the normal view only; fullscreen presentation
@@ -120,9 +121,12 @@ Existing records in the previous `tournament-events` collection are not automati
 ## Checks
 
 ```bash
-npm run build
-npm test -- --watch=false
+npm run check
 ```
+
+This runs Prettier, ESLint, unit tests and the GitHub Pages build, including Angular's strict
+template checks. To run the steps separately, use `npm run format:check`, `npm run lint`,
+`npm test -- --watch=false` or `npm run build:pages`.
 
 ## GitHub Pages deployment
 

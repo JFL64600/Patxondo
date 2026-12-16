@@ -11,12 +11,12 @@ import {
 import {
   createFinalBrackets,
   getFinalMatchDescendants,
+  getFinalScoreWinner,
   resolveFinalBracketMatches,
   validateFinalBracketScores,
   type FinalBracket,
   type FinalBracketScore,
 } from '../tournament/final-brackets';
-import { evaluateMatchScore } from '../tournament/tournament';
 import {
   EventSetupConflictError,
   TOURNAMENT_EVENTS_REPOSITORY,
@@ -160,14 +160,13 @@ export class EventTeamsStore {
       (score) => score.bracket === bracketIndex && score.match === matchNumber,
     );
     if (!bracket || !current) return false;
-    const currentWinner = current.scoreA > current.scoreB ? 'first' : 'second';
-    const nextWinner =
-      scoreA === null || scoreB === null || scoreA === scoreB
-        ? null
-        : scoreA > scoreB
-          ? 'first'
-          : 'second';
-    if (currentWinner === nextWinner) return false;
+    const nextWinner = getFinalScoreWinner(scoreA, scoreB);
+    if (
+      (nextWinner === null && (scoreA !== null || scoreB !== null)) ||
+      getFinalScoreWinner(current.scoreA, current.scoreB) === nextWinner
+    ) {
+      return false;
+    }
     const descendants = getFinalMatchDescendants(bracket, matchNumber);
     return this.finalScores().some(
       (score) => score.bracket === bracketIndex && descendants.has(score.match),
@@ -176,9 +175,9 @@ export class EventTeamsStore {
 
   freezeFinalBrackets(): boolean {
     if (this.finalBrackets()) return true;
-    const result = createFinalBrackets(this.teams(), this.scores());
-    if (result.status !== 'ready') return false;
-    this.finalBrackets.set(result.brackets);
+    const brackets = this.readyBrackets();
+    if (!brackets) return false;
+    this.finalBrackets.set(brackets);
     this.scheduleSave();
     return true;
   }
@@ -189,39 +188,29 @@ export class EventTeamsStore {
     scoreA: number | null,
     scoreB: number | null,
   ): boolean {
-    if (!this.finalBrackets() && !this.freezeFinalBrackets()) return false;
-    const brackets = this.finalBrackets();
+    const nextWinner = getFinalScoreWinner(scoreA, scoreB);
+    if (nextWinner === null && (scoreA !== null || scoreB !== null)) return false;
+    const brackets = this.finalBrackets() ?? this.readyBrackets();
     const bracket = brackets?.[bracketIndex];
-    const participants = bracket
-      ? resolveFinalBracketMatches(bracket, bracketIndex, this.finalScores()).get(matchNumber)
-      : null;
-    if (!brackets || !bracket || !participants?.first || !participants.second) return false;
-    const hasNoScore = scoreA === null && scoreB === null;
-    if (
-      !hasNoScore &&
-      (scoreA === null || scoreB === null || !evaluateMatchScore(scoreA, scoreB).valid)
-    ) {
-      return false;
-    }
-
-    let scores = this.finalScores().filter(
-      (score) => score.bracket !== bracketIndex || score.match !== matchNumber,
+    if (!brackets || !bracket) return false;
+    const previousScores = this.finalScores();
+    const match = resolveFinalBracketMatches(bracket, bracketIndex, previousScores).get(
+      matchNumber,
     );
-    const current = this.finalScores().find(
-      (score) => score.bracket === bracketIndex && score.match === matchNumber,
+    if (!match?.first || !match.second) return false;
+    const current = match.score;
+    if (nextWinner === null && !current) return true;
+    const descendants =
+      current && getFinalScoreWinner(current.scoreA, current.scoreB) !== nextWinner
+        ? getFinalMatchDescendants(bracket, matchNumber)
+        : null;
+    const scores = previousScores.filter(
+      (score) =>
+        score.bracket !== bracketIndex ||
+        (score.match !== matchNumber && !descendants?.has(score.match)),
     );
-    const currentWinner = current ? current.scoreA > current.scoreB : null;
-    const nextWinner = scoreA !== null && scoreB !== null ? scoreA > scoreB : null;
-    const changedWinner = current !== undefined && (hasNoScore || currentWinner !== nextWinner);
-    if (changedWinner) {
-      const descendants = getFinalMatchDescendants(bracket, matchNumber);
-      scores = scores.filter(
-        (score) => score.bracket !== bracketIndex || !descendants.has(score.match),
-      );
-    }
-    if (!hasNoScore) {
-      if (scoreA === null || scoreB === null) return false;
-      scores = [...scores, { bracket: bracketIndex, match: matchNumber, scoreA, scoreB }];
+    if (scoreA !== null && scoreB !== null) {
+      scores.push({ bracket: bracketIndex, match: matchNumber, scoreA, scoreB });
     }
     validateFinalBracketScores(brackets, scores);
     this.finalBrackets.set(brackets);
@@ -270,34 +259,31 @@ export class EventTeamsStore {
     if (!event) throw new Error('Cannot save teams without an event.');
     const teams = this.teams().map((team) => ({ ...team, name: team.name.trim() }));
     const scores = this.scores();
+    const finalBrackets = this.finalBrackets();
+    const finals = finalBrackets ? { finalBrackets, finalScores: this.finalScores() } : null;
+    const baseRevision = this.baseRevision();
     const editVersion = this.editVersion;
     this.saving.set(true);
     try {
-      const finalBrackets = this.finalBrackets();
-      const revision = finalBrackets
+      const revision = finals
         ? await this.repository.saveSetup(
             event,
             teams,
-            this.baseRevision(),
+            baseRevision,
             scores,
-            finalBrackets,
-            this.finalScores(),
+            finals.finalBrackets,
+            finals.finalScores,
           )
-        : await this.repository.saveSetup(event, teams, this.baseRevision(), scores);
+        : await this.repository.saveSetup(event, teams, baseRevision, scores);
       if (generation !== this.generation) return;
       const observed = this.serverSetup();
       this.baseRevision.set(revision);
       if (observed && observed.revision > revision && this.editVersion === editVersion) {
         this.applySetup(observed, event.teamCount);
       } else {
-        if (!observed || observed.revision <= revision)
-          this.serverSetup.set({
-            revision,
-            teams,
-            scores,
-            ...(this.finalBrackets() ? { finalBrackets: this.finalBrackets()! } : {}),
-            ...(this.finalBrackets() ? { finalScores: this.finalScores() } : {}),
-          });
+        if (!observed || observed.revision <= revision) {
+          this.serverSetup.set({ revision, teams, scores, ...finals });
+        }
         this.dirty.set(this.editVersion !== editVersion);
       }
       this.saveConflict.set(false);
@@ -308,6 +294,11 @@ export class EventTeamsStore {
     } finally {
       if (generation === this.generation) this.saving.set(false);
     }
+  }
+
+  private readyBrackets(): readonly FinalBracket[] | null {
+    const result = createFinalBrackets(this.teams(), this.scores());
+    return result.status === 'ready' ? result.brackets : null;
   }
 
   private applySetup(setup: EventTeamSetup | null, teamCount: number): void {

@@ -193,11 +193,16 @@ describe('event team setup', () => {
     page.querySelector<HTMLButtonElement>('#event-tab-tournament')?.click();
     fixture.detectChanges();
     vi.useFakeTimers();
+    const tournament = page.querySelector('app-event-tournament') as HTMLElement;
+    tournament.requestFullscreen = vi.fn().mockRejectedValue(new Error('Denied'));
     page.querySelector<HTMLButtonElement>('.fullscreen')?.click();
+    await Promise.resolve();
+    document.dispatchEvent(new Event('fullscreenchange'));
     fixture.detectChanges();
     const show = () => page.querySelector<HTMLElement>('.show')!;
     const title = () => show().querySelector('.show-title')?.textContent?.trim();
-    expect(page.querySelector('app-event-tournament')?.classList).toContain('presenting');
+    expect(tournament.classList).toContain('presenting');
+    expect(tournament.querySelector('[role="alert"]')?.textContent).toContain('indisponible');
     expect(show().querySelectorAll('select')).toHaveLength(0);
     expect(show().querySelectorAll('.dot')).toHaveLength(2);
     expect(show().querySelector('.play')?.getAttribute('aria-label')).toBe('Pause');
@@ -212,9 +217,7 @@ describe('event team setup', () => {
     expect(show().querySelector('.show-empty')).not.toBeNull();
     expect(show().querySelectorAll('tbody tr')).toHaveLength(1);
     expect(
-      show()
-        .querySelector('table[aria-label="Classement"] th:nth-child(2)')
-        ?.textContent?.trim(),
+      show().querySelector('table[aria-label="Classement"] th:nth-child(2)')?.textContent?.trim(),
     ).toBe('Équipe');
     const key = (key: string) => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key }));

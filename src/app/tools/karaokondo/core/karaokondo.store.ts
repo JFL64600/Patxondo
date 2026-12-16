@@ -1,6 +1,11 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, inject, signal } from '@angular/core';
-import type { Participant, Round, Session } from './karaokondo-session';
+import {
+  validateParticipantName,
+  type Participant,
+  type Round,
+  type Session,
+} from './karaokondo-session';
 
 const STORAGE_KEY = 'patxondo.karaokondo.v1';
 const EMPTY_SESSION: Session = { participants: [], history: [], cycle: [] };
@@ -27,14 +32,29 @@ function isRound(value: unknown): value is Round {
 }
 
 function isSession(value: unknown): value is Session {
+  if (
+    !isRecord(value) ||
+    !Array.isArray(value['participants']) ||
+    !Array.isArray(value['history']) ||
+    !value['history'].every(isRound) ||
+    !Array.isArray(value['cycle'])
+  ) {
+    return false;
+  }
+
+  const keys = new Set<string>();
+  const names = new Set<string>();
+  for (const participant of value['participants']) {
+    if (!isParticipant(participant)) return false;
+    const result = validateParticipantName(participant.name, keys);
+    if (typeof result === 'string' || result.name !== participant.name) return false;
+    keys.add(result.key);
+    names.add(result.name);
+  }
+  const cycle = value['cycle'];
   return (
-    isRecord(value) &&
-    Array.isArray(value['participants']) &&
-    value['participants'].every(isParticipant) &&
-    Array.isArray(value['history']) &&
-    value['history'].every(isRound) &&
-    Array.isArray(value['cycle']) &&
-    value['cycle'].every((name: unknown) => typeof name === 'string')
+    cycle.every((name: unknown) => typeof name === 'string' && names.has(name)) &&
+    new Set(cycle).size === cycle.length
   );
 }
 

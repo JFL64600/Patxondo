@@ -6,6 +6,45 @@ export interface CarouselKeyboardActions {
   readonly exit: () => void;
 }
 
+export function createCarouselFullscreen(
+  host: HTMLElement,
+  document: Document,
+  onExit: () => void,
+  onError: (action: 'enter' | 'exit') => void,
+) {
+  let requested = false;
+  let nativeFullscreen = false;
+
+  async function exit(): Promise<void> {
+    requested = false;
+    nativeFullscreen = false;
+    if (document.fullscreenElement !== host) return;
+    try {
+      await document.exitFullscreen();
+    } catch {
+      onError('exit');
+    }
+  }
+
+  return {
+    async enter(): Promise<void> {
+      requested = true;
+      try {
+        await host.requestFullscreen();
+        if (!requested) await exit();
+      } catch {
+        if (requested) onError('enter');
+      }
+    },
+    exit,
+    sync(): void {
+      const wasNative = nativeFullscreen;
+      nativeFullscreen = requested && document.fullscreenElement === host;
+      if (wasNative && !nativeFullscreen) onExit();
+    },
+  };
+}
+
 export function scheduleCarouselAdvance(advance: () => void): () => void {
   const timer = setTimeout(advance, CAROUSEL_INTERVAL_MS);
   return () => clearTimeout(timer);

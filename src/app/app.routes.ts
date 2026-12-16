@@ -20,7 +20,8 @@ export const routes: Routes = [
   },
   {
     path: 'karaokondo',
-    loadComponent: () => import('./tools/karaokondo/karaokondo').then((module) => module.Karaokondo),
+    loadComponent: () =>
+      import('./tools/karaokondo/karaokondo').then((module) => module.Karaokondo),
   },
   { path: '**', redirectTo: '' },
 ];

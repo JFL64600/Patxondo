@@ -5,15 +5,17 @@ import type { EventMatchScore, EventTeam, EventTeamSetup } from '../tournament/e
 import { EventTeamsStore } from './event-teams.store';
 
 describe('event teams store finals', () => {
-  it('freezes finals on score entry and preserves them when pool scores change', async () => {
-    const event = { id: 'event-1', name: 'Tournoi', teamCount: 4 };
-    const teams: EventTeam[] = Array.from({ length: 4 }, (_, index) => ({
+  function connectStore(teamCount = 4) {
+    const event = { id: 'event-1', name: 'Tournoi', teamCount };
+    const teams: EventTeam[] = Array.from({ length: teamCount }, (_, index) => ({
       name: `Team ${index + 1}`,
-      group: 1,
+      group: Math.floor(index / 4) + 1,
     }));
-    const scores: EventMatchScore[] = teams.flatMap((_, first) =>
-      teams.flatMap((__, second) =>
-        first < second ? [{ first, second, scoreA: 13, scoreB: 3 }] : [],
+    const scores: EventMatchScore[] = teams.flatMap((team, first) =>
+      teams.flatMap((opponent, second) =>
+        first < second && team.group === opponent.group
+          ? [{ first, second, scoreA: 13, scoreB: 3 }]
+          : [],
       ),
     );
     const initial: EventTeamSetup = { revision: 1, teams, scores };
@@ -31,7 +33,11 @@ describe('event teams store finals', () => {
       providers: [EventTeamsStore, { provide: TOURNAMENT_EVENTS_REPOSITORY, useValue: repository }],
     });
     const store = TestBed.inject(EventTeamsStore);
-    const disconnect = store.connect(event);
+    return { store, repository, event, teams, scores, disconnect: store.connect(event) };
+  }
+
+  it('freezes finals on score entry and preserves them when pool scores change', async () => {
+    const { store, repository, event, teams, scores, disconnect } = connectStore();
     try {
       expect(store.freezeFinalBrackets()).toBe(true);
       const frozen = store.finalBrackets();
@@ -55,6 +61,96 @@ describe('event teams store finals', () => {
         frozen,
         [{ bracket: 0, match: 1, scoreA: 13, scoreB: 3 }],
       );
+    } finally {
+      disconnect();
+    }
+  });
+
+  it('does not freeze or save brackets for invalid scores or matches', () => {
+    const { store, repository, disconnect } = connectStore();
+    try {
+      expect(store.setFinalScore(0, 1, 13, 13)).toBe(false);
+      expect(store.setFinalScore(0, 1, 14, 4)).toBe(false);
+      expect(store.setFinalScore(0, 1, 9, null)).toBe(false);
+      expect(store.setFinalScore(0, 99, 13, 4)).toBe(false);
+      expect(store.setFinalScore(0, 1, null, null)).toBe(true);
+      expect(store.finalBrackets()).toBeNull();
+      expect(store.dirty()).toBe(false);
+      expect(repository.saveSetup).not.toHaveBeenCalled();
+    } finally {
+      disconnect();
+    }
+  });
+
+  it('clears only scores that depend on a changed winner', () => {
+    const { store, disconnect } = connectStore(16);
+    try {
+      for (const match of [1, 2, 3, 4, 5, 6, 7]) {
+        expect(store.setFinalScore(0, match, 13, 3)).toBe(true);
+      }
+      expect(store.setFinalScore(1, 1, 13, 3)).toBe(true);
+
+      expect(store.hasDependentFinalScores(0, 1, 13, 4)).toBe(false);
+      expect(store.setFinalScore(0, 1, 13, 4)).toBe(true);
+      expect(store.finalScores()).toHaveLength(8);
+
+      expect(store.hasDependentFinalScores(0, 1, 4, 13)).toBe(true);
+      expect(store.setFinalScore(0, 1, 4, 13)).toBe(true);
+      expect(
+        store
+          .finalScores()
+          .map(({ bracket, match }) => `${bracket}:${match}`)
+          .sort(),
+      ).toEqual(['0:1', '0:2', '0:3', '0:4', '0:6', '1:1']);
+    } finally {
+      disconnect();
+    }
+  });
+
+  it('acknowledges only the final scores sent in each save', async () => {
+    const { store, repository, event, teams, scores, disconnect } = connectStore();
+    let completeFirstSave!: (revision: number) => void;
+    let firstAcknowledged: EventTeamSetup | null = null;
+    repository.saveSetup
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          completeFirstSave = resolve;
+        }),
+      )
+      .mockImplementationOnce(async () => {
+        firstAcknowledged = store['serverSetup']();
+        return 3;
+      });
+    try {
+      expect(store.setFinalScore(0, 1, 13, 3)).toBe(true);
+      const saving = store.flush();
+      expect(store.setFinalScore(0, 1, 13, 4)).toBe(true);
+      completeFirstSave(2);
+      expect(await saving).toBe(true);
+
+      const brackets = store.finalBrackets();
+      const original = [{ bracket: 0, match: 1, scoreA: 13, scoreB: 3 }];
+      const updated = [{ bracket: 0, match: 1, scoreA: 13, scoreB: 4 }];
+      expect(repository.saveSetup).toHaveBeenNthCalledWith(
+        1,
+        event,
+        teams,
+        1,
+        scores,
+        brackets,
+        original,
+      );
+      expect(firstAcknowledged).toMatchObject({ revision: 2, finalScores: original });
+      expect(repository.saveSetup).toHaveBeenNthCalledWith(
+        2,
+        event,
+        teams,
+        2,
+        scores,
+        brackets,
+        updated,
+      );
+      expect(store.dirty()).toBe(false);
     } finally {
       disconnect();
     }

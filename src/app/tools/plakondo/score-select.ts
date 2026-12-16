@@ -4,11 +4,7 @@ import { MAX_SCORE, MIN_SCORE } from './core/tournament/tournament';
 @Component({
   selector: 'app-score-select',
   template: `
-    <select
-      [attr.aria-label]="label()"
-      [disabled]="disabled()"
-      (change)="selectScore($event)"
-    >
+    <select [attr.aria-label]="label()" [disabled]="disabled()" (change)="selectScore($event)">
       <option value="" [selected]="score() === null">—</option>
       @for (points of options; track points) {
         <option [value]="points" [selected]="score() === points" [disabled]="opponent() === points">

@@ -13,6 +13,69 @@ describe('Karaokondo', () => {
     vi.unstubAllGlobals();
   });
 
+  it('validates the entered name before adding it to the session', () => {
+    const fixture = TestBed.createComponent(Karaokondo);
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+    const input = page.querySelector<HTMLInputElement>('#participant-name')!;
+    const form = input.form!;
+    const enterName = (name: string) => {
+      input.value = name;
+      form.dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+      fixture.detectChanges();
+      return page.querySelector('[role="alert"]')?.textContent;
+    };
+
+    expect(enterName('  ')).toContain('Saisissez un nom');
+    expect(enterName('x'.repeat(81))).toContain('80 caractères');
+    expect(enterName('  Ané   Etxe  ')).toBeUndefined();
+    expect(enterName('ANE ETXE')).toContain('déjà dans la liste');
+    expect(page.querySelectorAll('.participants li')).toHaveLength(1);
+    expect(page.querySelector('.participants li')?.textContent).toContain('Ané Etxe');
+  });
+
+  it.each([
+    { participants: [{ name: ' ', present: true }], cycle: [] },
+    {
+      participants: [
+        { name: 'Ané', present: true },
+        { name: 'ANE', present: false },
+      ],
+      cycle: [],
+    },
+    { participants: [{ name: 'Ane', present: true }], cycle: ['Jon'] },
+    { participants: [{ name: 'Ane', present: true }], cycle: ['Ane', 'Ane'] },
+  ])('reports incoherent saved participants or rotation (%j)', (session) => {
+    const saved = JSON.stringify({ history: [], ...session });
+    localStorage.setItem('patxondo.karaokondo.v1', saved);
+    const fixture = TestBed.createComponent(Karaokondo);
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+
+    expect(page.querySelector('[role="alert"]')?.textContent).toContain(
+      'soirée enregistrée est illisible',
+    );
+    expect(page.querySelector('.participants')).toBeNull();
+    expect(localStorage.getItem('patxondo.karaokondo.v1')).toBe(saved);
+  });
+
+  it('restores history from a participant who has since been removed', () => {
+    localStorage.setItem(
+      'patxondo.karaokondo.v1',
+      JSON.stringify({
+        participants: [{ name: 'Ane', present: false }],
+        cycle: ['Ane'],
+        history: [{ singer: 'Jon', song: { id: 'song', title: 'Title', artist: 'Artist' } }],
+      }),
+    );
+    const fixture = TestBed.createComponent(Karaokondo);
+    fixture.detectChanges();
+    const page = fixture.nativeElement as HTMLElement;
+
+    expect(page.querySelector('.history')?.textContent).toContain('Jon');
+    expect(page.querySelector('[role="alert"]')).toBeNull();
+  });
+
   it('keeps cancelled draws out of the history and restores completed local playback', () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const createUrl = vi.fn(() => 'blob:http://localhost/karaokondo');

@@ -34,14 +34,6 @@ export type MatchScoreEvaluation =
       readonly reason: 'score-not-integer' | 'score-out-of-range' | 'draw-not-allowed';
     };
 
-export function createGroupMatches(teams: readonly Team[]): readonly Match[] {
-  if (teams.length !== GROUP_SIZE) {
-    throw new RangeError(`A group must contain exactly ${GROUP_SIZE} teams.`);
-  }
-
-  return createRoundRobinMatches(teams);
-}
-
 export function createRoundRobinMatches(teams: readonly Team[]): readonly Match[] {
   const teamIds = teams.map(({ id }) => id);
   if (teamIds.some((id) => !id.trim()) || new Set(teamIds).size !== teams.length) {
@@ -83,17 +75,6 @@ export function evaluateMatchScore(scoreA: number, scoreB: number): MatchScoreEv
     winner,
     bonus: (winner === 'teamA' ? scoreA : scoreB) === MAX_SCORE,
   };
-}
-
-export function calculateStandings(
-  teams: readonly Team[],
-  matches: readonly Match[],
-): readonly Standing[] {
-  if (teams.length !== GROUP_SIZE) {
-    throw new RangeError(`A group must contain exactly ${GROUP_SIZE} teams.`);
-  }
-
-  return rankRoundRobin(teams, matches);
 }
 
 export function rankRoundRobin(
@@ -192,6 +173,8 @@ export function rankRoundRobin(
   );
 }
 
-function isScoreInRange(score: number): boolean {
-  return Number.isInteger(score) && score >= MIN_SCORE && score <= MAX_SCORE;
+export function isScoreInRange(score: unknown): score is number {
+  return (
+    typeof score === 'number' && Number.isInteger(score) && score >= MIN_SCORE && score <= MAX_SCORE
+  );
 }

@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
 import {
   Component,
   computed,
@@ -13,14 +13,12 @@ import {
 import { LanguageService } from '../../core/preferences/language.service';
 import { EventTeamsStore } from './core/data/event-teams.store';
 import {
+  createCarouselFullscreen,
   handleCarouselKeydown,
   scheduleCarouselAdvance,
 } from './core/presentation/fullscreen-carousel';
 import { withEventMatchScores } from './core/tournament/event-teams';
-import {
-  createRoundRobinMatches,
-  rankRoundRobin,
-} from './core/tournament/tournament';
+import { createRoundRobinMatches, rankRoundRobin } from './core/tournament/tournament';
 import { PLAKONDO_TEXT } from './plakondo-text';
 import { ScoreSelect } from './score-select';
 
@@ -29,7 +27,7 @@ import { ScoreSelect } from './score-select';
   imports: [NgTemplateOutlet, ScoreSelect],
   host: {
     '[class.presenting]': 'presenting()',
-    '(document:fullscreenchange)': 'onFullscreenChange()',
+    '(document:fullscreenchange)': 'fullscreen.sync()',
     '(document:keydown)': 'onKeydown($event)',
   },
   template: `
@@ -63,6 +61,9 @@ import { ScoreSelect } from './score-select';
         </tbody>
       </table>
     </ng-template>
+    @if (presentationError(); as error) {
+      <p role="alert">{{ error }}</p>
+    }
     @if (presenting()) {
       <div
         class="show"
@@ -489,6 +490,16 @@ export class EventTournament {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   protected readonly presenting = signal(false);
   protected readonly playing = signal(true);
+  protected readonly presentationError = signal<string | null>(null);
+  protected readonly fullscreen = createCarouselFullscreen(
+    this.host.nativeElement,
+    inject(DOCUMENT),
+    () => this.stop(),
+    (action) =>
+      this.presentationError.set(
+        action === 'enter' ? this.text().fullscreenFallback : this.text().fullscreenExitError,
+      ),
+  );
   protected readonly slides = computed(() =>
     this.state
       .groups()
@@ -517,27 +528,22 @@ export class EventTournament {
 
   protected start(): void {
     const index = this.slides().indexOf(this.group());
+    this.presentationError.set(null);
     this.slideIndex.set(Math.max(index, 0));
     this.playing.set(true);
     this.presenting.set(true);
-    this.host.nativeElement.requestFullscreen?.().catch(() => {});
+    void this.fullscreen.enter();
   }
 
   protected stop(): void {
     this.presenting.set(false);
-    if (document.fullscreenElement === this.host.nativeElement) {
-      document.exitFullscreen().catch(() => {});
-    }
+    void this.fullscreen.exit();
   }
 
   protected step(offset: number): void {
     const count = this.slides().length;
     if (count === 0) return;
     this.slideIndex.update((index) => (index + offset + count) % count);
-  }
-
-  protected onFullscreenChange(): void {
-    if (this.presenting() && !document.fullscreenElement) this.presenting.set(false);
   }
 
   protected onKeydown(event: KeyboardEvent): void {

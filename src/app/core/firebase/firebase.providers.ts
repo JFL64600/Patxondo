@@ -1,6 +1,6 @@
 import { inject, type Provider } from '@angular/core';
-import { getApps, initializeApp, type FirebaseApp } from 'firebase/app';
-import { getFirestore, type Firestore } from 'firebase/firestore';
+import { getApps, initializeApp } from 'firebase/app';
+import { getFirestore } from 'firebase/firestore';
 import { TOURNAMENT_EVENTS_REPOSITORY } from '../../tools/plakondo/core/data/tournament-events.repository';
 import { FirebaseTournamentEventsRepository } from '../../tools/plakondo/core/data/firebase-tournament-events.repository';
 import { firebaseConfig, firestoreDatabaseId } from './firebase.config';

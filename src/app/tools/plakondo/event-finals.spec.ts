@@ -161,9 +161,27 @@ describe('final phase presentation', () => {
     page.querySelector<HTMLButtonElement>('.fullscreen')!.click();
     fixture.detectChanges();
     expect(page.querySelectorAll('.match-card select')).toHaveLength(0);
-    expect(Array.from(page.querySelectorAll('.slot-name + .slot-score'), (score) => score.textContent?.trim()))
-      .toEqual(['13', '3']);
+    expect(
+      Array.from(page.querySelectorAll('.slot-name + .slot-score'), (score) =>
+        score.textContent?.trim(),
+      ),
+    ).toEqual(['13', '3']);
     fixture.destroy();
+  });
+
+  it('rejects an out-of-range first selection without freezing the bracket', () => {
+    const fixture = create();
+    const page: HTMLElement = fixture.nativeElement;
+    const input = page.querySelector<HTMLSelectElement>('.match-card select')!;
+    input.add(new Option('14', '14'));
+    input.value = '14';
+    input.dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+
+    expect(state.freezeFinalBrackets).not.toHaveBeenCalled();
+    expect(state.setFinalScore).not.toHaveBeenCalled();
+    expect(input.value).toBe('');
+    expect(page.querySelector('[role="alert"]')).not.toBeNull();
   });
 
   it('presents the selected bracket with autoplay, pause, navigation, dots and exit', async () => {

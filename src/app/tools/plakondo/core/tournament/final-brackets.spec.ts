@@ -250,9 +250,7 @@ describe('final brackets', () => {
     });
     expect(getFinalMatchDescendants(bracket, 1)).toEqual(new Set([3]));
     const larger = brackets(16)[0];
-    expect(
-      resolveFinalBracketMatches(larger, 0, [firstRoundScores[0]]).get(7)?.first,
-    ).toBeNull();
+    expect(resolveFinalBracketMatches(larger, 0, [firstRoundScores[0]]).get(7)?.first).toBeNull();
     expect(() =>
       validateFinalBracketScores(brackets(8), [{ bracket: 0, match: 3, scoreA: 13, scoreB: 3 }]),
     ).toThrow(RangeError);
