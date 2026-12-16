@@ -1,11 +1,6 @@
-import {
-  evaluateMatchScore,
-  GROUP_SIZE,
-  MAX_SCORE,
-  MIN_SCORE,
-  type Match,
-} from './tournament';
+import { evaluateMatchScore, GROUP_SIZE, MAX_SCORE, MIN_SCORE, type Match } from './tournament';
 import { isValidTeamCount } from './event-validation';
+import type { FinalBracket, FinalBracketScore } from './final-brackets';
 
 export const TEAM_NAME_MAX_LENGTH = 80;
 
@@ -18,6 +13,8 @@ export interface EventTeamSetup {
   readonly revision: number;
   readonly teams: readonly EventTeam[];
   readonly scores?: readonly EventMatchScore[];
+  readonly finalBrackets?: readonly FinalBracket[];
+  readonly finalScores?: readonly FinalBracketScore[];
 }
 
 export interface EventMatchScore {

@@ -2,7 +2,11 @@ import { type EventMatchScore, type EventTeam } from './event-teams';
 import {
   compareQualifiedTeams,
   createFinalBrackets,
+  getFinalMatchDescendants,
+  resolveFinalBracketMatches,
+  validateFinalBracketScores,
   type FinalBracket,
+  type FinalBracketScore,
   type QualifiedTeam,
 } from './final-brackets';
 
@@ -230,6 +234,29 @@ describe('final brackets', () => {
         })),
       ),
     ).toThrow(RangeError);
+  });
+
+  it('resolves final-round teams from saved scores and validates score dependencies', () => {
+    const bracket = brackets(8)[0];
+    const firstRoundScores: FinalBracketScore[] = [
+      { bracket: 0, match: 1, scoreA: 13, scoreB: 3 },
+      { bracket: 0, match: 2, scoreA: 4, scoreB: 13 },
+    ];
+    const resolved = resolveFinalBracketMatches(bracket, 0, firstRoundScores);
+    expect(resolved.get(3)).toMatchObject({
+      first: { teamId: expect.any(String) },
+      second: { teamId: expect.any(String) },
+      score: null,
+    });
+    expect(getFinalMatchDescendants(bracket, 1)).toEqual(new Set([3]));
+    const larger = brackets(16)[0];
+    expect(
+      resolveFinalBracketMatches(larger, 0, [firstRoundScores[0]]).get(7)?.first,
+    ).toBeNull();
+    expect(() =>
+      validateFinalBracketScores(brackets(8), [{ bracket: 0, match: 3, scoreA: 13, scoreB: 3 }]),
+    ).toThrow(RangeError);
+    expect(() => validateFinalBracketScores([bracket], firstRoundScores)).not.toThrow();
   });
 });
 

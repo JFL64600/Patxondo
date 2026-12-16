@@ -32,6 +32,7 @@ export const PLAKONDO_TEXT: Record<
     finalMatch: (match: number) => string;
     finalBracket: (number: number) => string;
     finalRound: (matches: number) => string;
+    confirmFinalScoreChange: string;
     previousGroup: string;
     nextGroup: string;
     previousBracket: string;
@@ -48,6 +49,7 @@ export const PLAKONDO_TEXT: Record<
     matchScore: (match: number, team: string) => string;
     invalidMatchScore: string;
     blockedTeamEdit: string;
+    blockedByFinals: string;
     standingColumns: readonly { short: string; full: string }[];
     savingTeams: string;
     setupLoading: string;
@@ -99,6 +101,8 @@ export const PLAKONDO_TEXT: Record<
     finalMatch: (match) => `Partie ${match}`,
     finalBracket: (number) => (number === 1 ? 'Principale' : 'Consolante'),
     finalRound: (matches) => (matches === 1 ? 'Finale' : `1/${matches} de finale`),
+    confirmFinalScoreChange:
+      'Modifier ce résultat effacera les scores des parties suivantes concernées. Continuer ?',
     previousGroup: 'Poule précédente',
     nextGroup: 'Poule suivante',
     previousBracket: 'Tableau précédent',
@@ -116,6 +120,8 @@ export const PLAKONDO_TEXT: Record<
     matchScore: (match, team) => `Partie ${match} — Score de ${team}`,
     invalidMatchScore: 'Saisissez deux scores différents compris entre 0 et 13.',
     blockedTeamEdit: 'Effacez les scores de cette équipe avant de la retirer de sa poule.',
+    blockedByFinals:
+      'Les équipes sont verrouillées car les tableaux des phases finales sont enregistrés.',
     standingColumns: [
       { short: 'V', full: 'Victoires' },
       { short: 'B', full: 'Bonus' },
@@ -173,6 +179,8 @@ export const PLAKONDO_TEXT: Record<
     finalBracket: (number) =>
       number === 1 ? 'Koadro nagusia' : `${number - 1}. bigarren mailako koadroa`,
     finalRound: (matches) => (matches === 1 ? 'Finala' : `Finalaren 1/${matches}`),
+    confirmFinalScoreChange:
+      'Emaitza hau aldatzeak ondorengo partiden puntuazioak ezabatuko ditu. Jarraitu nahi duzu?',
     previousGroup: 'Aurreko multzoa',
     nextGroup: 'Hurrengo multzoa',
     previousBracket: 'Aurreko koadroa',
@@ -189,6 +197,7 @@ export const PLAKONDO_TEXT: Record<
     matchScore: (match, team) => `${match}. partida — ${team} taldearen puntuazioa`,
     invalidMatchScore: 'Sartu 0 eta 13 arteko bi puntuazio desberdin.',
     blockedTeamEdit: 'Ezabatu taldearen puntuazioak multzotik kendu aurretik.',
+    blockedByFinals: 'Taldeak blokeatuta daude azken koadroak gorde direlako.',
     standingColumns: [
       { short: 'G', full: 'Garaipenak' },
       { short: 'B', full: 'Bonusak' },

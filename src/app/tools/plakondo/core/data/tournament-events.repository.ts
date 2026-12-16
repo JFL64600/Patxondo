@@ -1,5 +1,6 @@
 import { InjectionToken } from '@angular/core';
 import type { EventMatchScore, EventTeam, EventTeamSetup } from '../tournament/event-teams';
+import type { FinalBracket, FinalBracketScore } from '../tournament/final-brackets';
 
 export interface TournamentEvent {
   readonly id: string;
@@ -43,6 +44,8 @@ export interface TournamentEventsRepository {
     teams: readonly EventTeam[],
     revision: number,
     scores?: readonly EventMatchScore[],
+    finalBrackets?: readonly FinalBracket[],
+    finalScores?: readonly FinalBracketScore[],
   ): Promise<number>;
 }
 

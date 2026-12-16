@@ -72,12 +72,13 @@ import { PLAKONDO_TEXT } from './plakondo-text';
                   [value]="team.name"
                   [placeholder]="text().teamName(index + 1)"
                   [attr.maxlength]="teamNameMaxLength"
+                  [disabled]="state.finalBrackets() !== null"
                   (input)="setName(index, $event)"
                   (blur)="flush()"
                 />
                 <select
                   [attr.aria-label]="text().teamName(index + 1) + ' — ' + text().groups"
-                  [disabled]="!team.name.trim()"
+                  [disabled]="!team.name.trim() || state.finalBrackets() !== null"
                   (change)="setGroup(index, $event)"
                 >
                   <option
@@ -102,7 +103,9 @@ import { PLAKONDO_TEXT } from './plakondo-text';
             }
           </div>
           @if (blockedTeamEdit()) {
-            <p role="alert">{{ text().blockedTeamEdit }}</p>
+            <p role="alert">
+              {{ state.finalBrackets() ? text().blockedByFinals : text().blockedTeamEdit }}
+            </p>
           }
         </section>
         <section
@@ -331,7 +334,9 @@ export class EventTeams {
   protected setGroup(index: number, event: Event): void {
     const select = event.target as HTMLSelectElement;
     const changed = this.state.setGroup(index, select.value ? Number(select.value) : null);
-    this.blockedTeamEdit.set(!changed && this.state.hasScores(index));
+    this.blockedTeamEdit.set(
+      !changed && (this.state.finalBrackets() !== null || this.state.hasScores(index)),
+    );
     if (!changed) select.value = String(this.state.teams()[index].group ?? '');
   }
 

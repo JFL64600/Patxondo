@@ -16,13 +16,20 @@ import {
   handleCarouselKeydown,
   scheduleCarouselAdvance,
 } from './core/presentation/fullscreen-carousel';
-import { withEventMatchScores } from './core/tournament/event-teams';
-import { createFinalBrackets } from './core/tournament/final-brackets';
+import {
+  createFinalBrackets,
+  resolveFinalBracketMatches,
+  type FinalMatchParticipants,
+  type FinalBracketScore,
+} from './core/tournament/final-brackets';
 import { PLAKONDO_TEXT } from './plakondo-text';
+import { ScoreSelect } from './score-select';
+
+type ScorePair = { scoreA: number | null; scoreB: number | null };
 
 @Component({
   selector: 'app-event-finals',
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, ScoreSelect],
   host: {
     '[class.presenting]': 'presenting()',
     tabindex: '-1',
@@ -37,6 +44,9 @@ import { PLAKONDO_TEXT } from './plakondo-text';
     @if (finals.status !== 'ready') {
       <p role="status">{{ text().finalsWaiting[finals.status] }}</p>
     } @else {
+      @if (!presenting() && scoreError()) {
+        <p role="alert">{{ text().invalidMatchScore }}</p>
+      }
       <div
         [class.show]="presenting()"
         [attr.role]="presenting() ? 'region' : null"
@@ -168,16 +178,36 @@ import { PLAKONDO_TEXT } from './plakondo-text';
                       <li>
                         <small class="match-label">{{ text().finalMatch(match.number) }}</small>
                         <div class="match-card">
-                          <div class="slot">
-                            <ng-container
-                              *ngTemplateOutlet="slot; context: { $implicit: match.first }"
-                            />
-                          </div>
-                          <div class="slot">
-                            <ng-container
-                              *ngTemplateOutlet="slot; context: { $implicit: match.second }"
-                            />
-                          </div>
+                          @let resolved = resolvedMatches().get(match.number);
+                          @let scores = scoresFor(match.number);
+                          @for (row of scoreRows; track row.slot) {
+                            @let team = resolved?.[row.slot];
+                            <div class="slot">
+                              <span class="slot-name">
+                                <ng-container
+                                  *ngTemplateOutlet="
+                                    slot;
+                                    context: {
+                                      $implicit: team ? { kind: 'team', team } : match[row.slot],
+                                    }
+                                  "
+                                />
+                              </span>
+                              @if (presenting()) {
+                                @if (resolved?.score; as saved) {
+                                  <strong class="slot-score">{{ saved[row.score] }}</strong>
+                                }
+                              } @else if (team && resolved?.first && resolved?.second) {
+                                <app-score-select
+                                  [label]="text().matchScore(match.number, team.teamName)"
+                                  [score]="scores[row.score]"
+                                  [opponent]="scores[row.opponent]"
+                                  [disabled]="state.saving()"
+                                  (scoreChange)="saveFinalScore(match.number, row.score, $event)"
+                                />
+                              }
+                            </div>
+                          }
                         </div>
                       </li>
                     }
@@ -293,14 +323,14 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       display: flex;
       flex-direction: column;
     }
+    :host(:not(.presenting)) .round {
+      flex-basis: 9rem;
+    }
     .round h3 {
       text-align: center;
     }
     .round.final .match-card {
       border-color: var(--accent);
-    }
-    .round.right .slot {
-      text-align: right;
     }
     ol {
       display: flex;
@@ -323,11 +353,15 @@ import { PLAKONDO_TEXT } from './plakondo-text';
     }
     .slot {
       display: flex;
-      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
       padding: 0.5rem;
-      overflow-wrap: anywhere;
       min-height: 3.5rem;
-      justify-content: center;
+    }
+    .slot-name {
+      min-width: 0;
+      overflow-wrap: anywhere;
     }
     .slot + .slot {
       border-top: 1px solid var(--line);
@@ -341,13 +375,16 @@ import { PLAKONDO_TEXT } from './plakondo-text';
 export class EventFinals {
   readonly eventId = input.required<string>();
   readonly active = input(true);
-  private readonly state = inject(EventTeamsStore);
+  protected readonly state = inject(EventTeamsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly language = inject(LanguageService);
   protected readonly text = computed(() => PLAKONDO_TEXT[this.language.language()]);
-  protected readonly result = computed(() =>
-    createFinalBrackets(this.state.teams(), this.state.scores()),
-  );
+  protected readonly result = computed(() => {
+    const saved = this.state.finalBrackets();
+    return saved
+      ? { status: 'ready' as const, brackets: saved }
+      : createFinalBrackets(this.state.teams(), this.state.scores());
+  });
   protected readonly selected = linkedSignal<{ event: string; count: number }, number>({
     source: () => ({ event: this.eventId(), count: this.result().brackets.length }),
     computation: (source, previous) =>
@@ -356,6 +393,20 @@ export class EventFinals {
         : 0,
   });
   protected readonly current = computed(() => this.result().brackets[this.selected()] ?? null);
+  protected readonly resolvedMatches = computed(() => {
+    const bracket = this.current();
+    return bracket
+      ? resolveFinalBracketMatches(bracket, this.selected(), this.state.finalScores())
+      : new Map<number, FinalMatchParticipants>();
+  });
+  protected readonly scoreRows = [
+    { slot: 'first', score: 'scoreA', opponent: 'scoreB' },
+    { slot: 'second', score: 'scoreB', opponent: 'scoreA' },
+  ] as const;
+  private readonly drafts = linkedSignal(() => {
+    this.eventId();
+    return new Map<string, { scores: ScorePair; base: FinalBracketScore | null; teams: string }>();
+  });
   protected readonly columns = computed(() => {
     const bracket = this.current();
     if (!bracket) return [];
@@ -367,16 +418,20 @@ export class EventFinals {
         matches: round.slice(0, round.length / 2),
       })),
       { side: 'final', matchCount: 1, matches: bracket.rounds[bracket.rounds.length - 1] },
-      ...rounds.slice().reverse().map((round) => ({
-        side: 'right',
-        matchCount: round.length,
-        matches: round.slice(round.length / 2),
-      })),
+      ...rounds
+        .slice()
+        .reverse()
+        .map((round) => ({
+          side: 'right',
+          matchCount: round.length,
+          matches: round.slice(round.length / 2),
+        })),
     ];
   });
   protected readonly presenting = signal(false);
   protected readonly playing = signal(true);
   protected readonly presentationError = signal<string | null>(null);
+  protected readonly scoreError = signal(false);
   private nativeFullscreen = false;
 
   constructor() {
@@ -401,6 +456,49 @@ export class EventFinals {
 
   protected selectBracket(event: Event): void {
     this.selected.set(Number((event.target as HTMLSelectElement).value));
+  }
+
+  protected scoresFor(matchNumber: number): ScorePair {
+    const match = this.resolvedMatches().get(matchNumber);
+    const base = match?.score ?? null;
+    const draft = this.drafts().get(`${this.selected()}:${matchNumber}`);
+    return draft && draft.base === base && draft.teams === this.teamKey(match)
+      ? draft.scores
+      : (base ?? { scoreA: null, scoreB: null });
+  }
+
+  private teamKey(match: FinalMatchParticipants | undefined): string {
+    return `${match?.first?.teamId ?? ''}:${match?.second?.teamId ?? ''}`;
+  }
+
+  protected saveFinalScore(matchNumber: number, side: keyof ScorePair, score: number | null): void {
+    if (this.presenting()) return;
+    this.scoreError.set(false);
+    const match = this.resolvedMatches().get(matchNumber);
+    if (!match?.first || !match.second) return;
+    const key = `${this.selected()}:${matchNumber}`;
+    const drafts = new Map(this.drafts());
+    const scores = { ...this.scoresFor(matchNumber), [side]: score };
+    const { scoreA, scoreB } = scores;
+    if (score !== null && !this.state.freezeFinalBrackets()) {
+      this.scoreError.set(true);
+      return;
+    }
+    if ((scoreA === null) !== (scoreB === null)) {
+      drafts.set(key, { scores, base: match.score, teams: this.teamKey(match) });
+      this.drafts.set(drafts);
+      return;
+    }
+    drafts.delete(key);
+    this.drafts.set(drafts);
+    if (
+      this.state.hasDependentFinalScores(this.selected(), matchNumber, scoreA, scoreB) &&
+      !globalThis.confirm(this.text().confirmFinalScoreChange)
+    ) {
+      return;
+    }
+    if (scoreA === null && !match.score) return;
+    this.scoreError.set(!this.state.setFinalScore(this.selected(), matchNumber, scoreA, scoreB));
   }
 
   protected step(offset: number): void {

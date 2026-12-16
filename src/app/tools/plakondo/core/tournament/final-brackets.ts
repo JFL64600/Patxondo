@@ -4,7 +4,14 @@ import {
   validateEventScores,
   withEventMatchScores,
 } from './event-teams';
-import { createRoundRobinMatches, rankRoundRobin, type Standing } from './tournament';
+import {
+  createRoundRobinMatches,
+  evaluateMatchScore,
+  MAX_SCORE,
+  MIN_SCORE,
+  rankRoundRobin,
+  type Standing,
+} from './tournament';
 
 export interface QualifiedTeam extends Standing {
   readonly group: number;
@@ -28,12 +35,230 @@ export interface FinalBracket {
   readonly rounds: readonly (readonly BracketMatch[])[];
 }
 
+export interface FinalBracketScore {
+  readonly bracket: number;
+  readonly match: number;
+  readonly scoreA: number;
+  readonly scoreB: number;
+}
+
+export interface FinalMatchParticipants {
+  readonly first: QualifiedTeam | null;
+  readonly second: QualifiedTeam | null;
+  readonly score: FinalBracketScore | null;
+}
+
 export type FinalBracketsResult =
   | {
       readonly status: 'unassigned' | 'unfinished' | 'insufficient';
       readonly brackets: readonly [];
     }
   | { readonly status: 'ready'; readonly brackets: readonly FinalBracket[] };
+
+export function isFinalBracket(value: unknown): value is FinalBracket {
+  if (
+    !isRecord(value) ||
+    !Number.isSafeInteger(value['size']) ||
+    (value['size'] as number) < 2 ||
+    (value['size'] as number) > 64 ||
+    ((value['size'] as number) & ((value['size'] as number) - 1)) !== 0 ||
+    !Array.isArray(value['teams']) ||
+    !Array.isArray(value['rounds'])
+  ) {
+    return false;
+  }
+  const teams = value['teams'];
+  const rounds = value['rounds'];
+  const teamIds = new Set(teams.map((team) => (isQualifiedTeam(team) ? team.teamId : '')));
+  if (
+    teams.length < 1 ||
+    teams.length > (value['size'] as number) ||
+    !teams.every(isQualifiedTeam) ||
+    teamIds.size !== teams.length ||
+    rounds.length !== Math.log2(value['size'] as number)
+  ) {
+    return false;
+  }
+  const previousMatches = new Set<number>();
+  const allMatchNumbers = new Set<number>();
+  for (const [roundIndex, round] of rounds.entries()) {
+    const expectedCount = (value['size'] as number) / 2 ** (roundIndex + 1);
+    if (!Array.isArray(round) || round.length !== expectedCount) return false;
+    const currentMatches = new Set<number>();
+    for (const match of round) {
+      if (
+        !isRecord(match) ||
+        !Number.isSafeInteger(match['number']) ||
+        (match['number'] as number) < 1 ||
+        currentMatches.has(match['number'] as number) ||
+        allMatchNumbers.has(match['number'] as number) ||
+        !isValidSlot(match['first'], teamIds, previousMatches) ||
+        !isValidSlot(match['second'], teamIds, previousMatches)
+      ) {
+        return false;
+      }
+      currentMatches.add(match['number'] as number);
+      allMatchNumbers.add(match['number'] as number);
+    }
+    previousMatches.clear();
+    currentMatches.forEach((number) => previousMatches.add(number));
+  }
+  return true;
+}
+
+export function isFinalBracketScore(value: unknown): value is FinalBracketScore {
+  return (
+    isRecord(value) &&
+    Number.isSafeInteger(value['bracket']) &&
+    (value['bracket'] as number) >= 0 &&
+    Number.isSafeInteger(value['match']) &&
+    (value['match'] as number) >= 1 &&
+    isValidScore(value['scoreA']) &&
+    isValidScore(value['scoreB']) &&
+    evaluateMatchScore(value['scoreA'] as number, value['scoreB'] as number).valid
+  );
+}
+
+export function resolveFinalBracketMatches(
+  bracket: FinalBracket,
+  bracketIndex: number,
+  scores: readonly FinalBracketScore[],
+): ReadonlyMap<number, FinalMatchParticipants> {
+  const result = new Map<number, FinalMatchParticipants>();
+  const winners = new Map<number, QualifiedTeam>();
+  for (const round of bracket.rounds) {
+    for (const match of round) {
+      const first = resolveSlot(match.first, winners);
+      const second = resolveSlot(match.second, winners);
+      const score =
+        scores.find((item) => item.bracket === bracketIndex && item.match === match.number) ?? null;
+      result.set(match.number, { first, second, score });
+      if (first && match.second.kind === 'bye') winners.set(match.number, first);
+      else if (second && match.first.kind === 'bye') winners.set(match.number, second);
+      else if (first && second && score) {
+        winners.set(match.number, score.scoreA > score.scoreB ? first : second);
+      }
+    }
+  }
+  return result;
+}
+
+export function validateFinalBracketScores(
+  brackets: readonly FinalBracket[],
+  scores: readonly FinalBracketScore[],
+): void {
+  if (brackets.length === 0) throw new RangeError('The event must contain a final bracket.');
+  if (!scores.every(isFinalBracketScore)) {
+    throw new RangeError('The event contains an invalid final match score.');
+  }
+  const unique = new Set<string>();
+  for (const bracket of brackets) {
+    if (!isFinalBracket(bracket)) {
+      throw new RangeError('The event contains an invalid final bracket.');
+    }
+  }
+  for (const score of scores) {
+    const bracket = brackets[score.bracket];
+    const match = bracket?.rounds.flat().find((item) => item.number === score.match);
+    if (!match) throw new RangeError('The event contains a score for an unknown final match.');
+    const key = `${score.bracket}:${score.match}`;
+    if (unique.has(key)) throw new RangeError('The event contains duplicate final match scores.');
+    unique.add(key);
+    const participants = resolveFinalBracketMatches(
+      bracket,
+      score.bracket,
+      scores.filter((item) => item.bracket === score.bracket),
+    ).get(score.match);
+    if (!participants?.first || !participants.second) {
+      throw new RangeError('A final match score requires two known teams.');
+    }
+  }
+}
+
+export function getFinalMatchDescendants(
+  bracket: FinalBracket,
+  matchNumber: number,
+): ReadonlySet<number> {
+  const descendants = new Set<number>();
+  const pending = [matchNumber];
+  for (const round of bracket.rounds) {
+    for (const match of round) {
+      if (
+        (match.first.kind === 'winner' && pending.includes(match.first.match)) ||
+        (match.second.kind === 'winner' && pending.includes(match.second.match))
+      ) {
+        descendants.add(match.number);
+        pending.push(match.number);
+      }
+    }
+  }
+  return descendants;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isQualifiedTeam(value: unknown): value is QualifiedTeam {
+  return (
+    isRecord(value) &&
+    typeof value['teamId'] === 'string' &&
+    value['teamId'].trim().length > 0 &&
+    typeof value['teamName'] === 'string' &&
+    value['teamName'].trim().length > 0 &&
+    Number.isSafeInteger(value['group']) &&
+    (value['group'] as number) > 0 &&
+    Number.isSafeInteger(value['position']) &&
+    (value['position'] as number) > 0 &&
+    [
+      'wins',
+      'bonuses',
+      'pointsConcededOnWins',
+      'totalPoints',
+      'pointsConceded',
+      'pointDifference',
+      'matchesPlayed',
+    ].every((key) => typeof value[key] === 'number' && Number.isFinite(value[key]))
+  );
+}
+
+function isValidSlot(
+  value: unknown,
+  teamIds: ReadonlySet<string>,
+  previousMatches: ReadonlySet<number>,
+): value is BracketSlot {
+  if (!isRecord(value)) return false;
+  switch (value['kind']) {
+    case 'bye':
+      return true;
+    case 'team':
+      return isQualifiedTeam(value['team']) && teamIds.has(value['team'].teamId);
+    case 'winner':
+      return Number.isSafeInteger(value['match']) && previousMatches.has(value['match'] as number);
+    default:
+      return false;
+  }
+}
+
+function isValidScore(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isInteger(value) && value >= MIN_SCORE && value <= MAX_SCORE
+  );
+}
+
+function resolveSlot(
+  slot: BracketSlot,
+  winners: ReadonlyMap<number, QualifiedTeam>,
+): QualifiedTeam | null {
+  switch (slot.kind) {
+    case 'team':
+      return slot.team;
+    case 'winner':
+      return winners.get(slot.match) ?? null;
+    case 'bye':
+      return null;
+  }
+}
 
 export function compareQualifiedTeams(first: QualifiedTeam, second: QualifiedTeam): number {
   return (
