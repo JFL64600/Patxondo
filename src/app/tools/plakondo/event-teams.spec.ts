@@ -203,7 +203,7 @@ describe('event team setup', () => {
     const title = () => show().querySelector('.show-title')?.textContent?.trim();
     expect(tournament.classList).toContain('presenting');
     expect(tournament.querySelector('[role="alert"]')?.textContent).toContain('indisponible');
-    expect(show().querySelectorAll('select')).toHaveLength(0);
+    expect(show().querySelectorAll('select, app-score-select')).toHaveLength(0);
     expect(show().querySelectorAll('.dot')).toHaveLength(2);
     expect(show().querySelector('.play')?.getAttribute('aria-label')).toBe('Pause');
     expect(show().querySelector('.play svg path')?.getAttribute('d')).toBe('M8 5v14M16 5v14');
@@ -233,7 +233,9 @@ describe('event team setup', () => {
     expect(title()).toBe('Poule 1');
     key('Escape');
     expect(page.querySelector('.show')).toBeNull();
-    expect(page.querySelectorAll('#event-panel-tournament .matches select')).toHaveLength(2);
+    expect(page.querySelectorAll('#event-panel-tournament .matches app-score-select')).toHaveLength(
+      2,
+    );
   });
 
   it('scores a partial group, prevents draws and protects scores when reassigning a team', async () => {
@@ -249,17 +251,31 @@ describe('event team setup', () => {
     const playTab = page.querySelector<HTMLButtonElement>('#event-tab-tournament')!;
     playTab.click();
     fixture.detectChanges();
-    const [scoreA, scoreB] = page.querySelectorAll<HTMLSelectElement>('.matches select');
-    expect(scoreB.value).toBe('3');
-    expect(scoreA.options[4].disabled).toBe(true);
+    const [scoreA, scoreB] = page.querySelectorAll<HTMLButtonElement>('.matches .trigger');
+    expect(scoreB.textContent?.trim()).toBe('3');
     expect(page.querySelector('tbody tr')?.textContent?.replace(/\s/g, '')).toBe('1A0000');
-    const enter = (select: HTMLSelectElement, value: string) => {
-      select.value = value;
-      select.dispatchEvent(new Event('change'));
+    const key = (trigger: HTMLButtonElement, value: string) =>
+      Array.from(
+        trigger.closest('app-score-select')!.querySelectorAll<HTMLButtonElement>('.key'),
+      ).find((button) => button.textContent?.trim() === value)!;
+    const enter = (trigger: HTMLButtonElement, value: string) => {
+      trigger.click();
       fixture.detectChanges();
+      const host = trigger.closest('app-score-select')!;
+      (value === ''
+        ? host.querySelector<HTMLButtonElement>('.clear')!
+        : key(trigger, value)
+      ).click();
+      fixture.detectChanges();
+      expect(host.querySelector('.key')).toBeNull();
     };
-    enter(scoreA, '3');
-    expect(scoreA.value).toBe('');
+    scoreA.click();
+    fixture.detectChanges();
+    expect(key(scoreA, '3').disabled).toBe(true);
+    expect(key(scoreA, '13').classList).toContain('max');
+    scoreA.closest('app-score-select')!.querySelector<HTMLButtonElement>('.cancel')!.click();
+    fixture.detectChanges();
+    expect(scoreA.textContent?.trim()).toBe('—');
     enter(scoreB, '13');
     enter(scoreA, '3');
     expect(page.querySelector('tbody tr')?.textContent?.replace(/\s/g, '')).toBe('1B11313');

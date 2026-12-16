@@ -471,6 +471,36 @@ import { ScoreSelect } from './score-select';
     abbr {
       text-decoration: none;
     }
+    @media (pointer: coarse) {
+      button,
+      select {
+        min-height: 3rem;
+      }
+      .navigation .icon {
+        min-width: 3rem;
+      }
+    }
+    @media (max-width: 40rem) {
+      .navigation {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        background: var(--canvas);
+        padding-block: 0.5rem;
+      }
+      .navigation select {
+        flex: 1;
+      }
+      .navigation .fullscreen {
+        margin-inline-start: 0;
+      }
+      .matches li {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 0.6rem;
+        padding: 0.5rem;
+      }
+    }
   `,
 })
 export class EventTournament {

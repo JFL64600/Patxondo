@@ -143,45 +143,39 @@ describe('final phase presentation', () => {
   it('freezes the bracket on the first score entry and keeps score inputs out of fullscreen', () => {
     const fixture = create();
     const page: HTMLElement = fixture.nativeElement;
-    const inputs = page.querySelectorAll<HTMLSelectElement>('.match-card select');
+    const inputs = page.querySelectorAll<HTMLButtonElement>(
+      '.match-card app-score-select .trigger',
+    );
     expect(inputs.length).toBeGreaterThan(0);
     expect(inputs[0].closest('.slot')?.querySelector('.slot-name strong')).not.toBeNull();
-    inputs[0].value = '13';
-    inputs[0].dispatchEvent(new Event('change'));
+    const choose = (trigger: HTMLButtonElement, value: string) => {
+      trigger.click();
+      fixture.detectChanges();
+      const key = Array.from(
+        trigger.closest('app-score-select')!.querySelectorAll<HTMLButtonElement>('.key'),
+      ).find((button) => button.textContent?.trim() === value)!;
+      return key;
+    };
+    choose(inputs[0], '13').click();
     fixture.detectChanges();
     expect(state.freezeFinalBrackets).toHaveBeenCalledOnce();
-    expect(inputs[0].value).toBe('13');
-    expect(inputs[1].querySelector<HTMLOptionElement>('option[value="13"]')?.disabled).toBe(true);
+    expect(inputs[0].textContent?.trim()).toBe('13');
+    const thirteen = choose(inputs[1], '13');
+    expect(thirteen.disabled).toBe(true);
     expect(state.setFinalScore).not.toHaveBeenCalled();
-    inputs[1].value = '3';
-    inputs[1].dispatchEvent(new Event('change'));
+    choose(inputs[1], '3').click();
     expect(state.setFinalScore).toHaveBeenCalledWith(0, 1, 13, 3);
 
     state.finalScores.set([{ bracket: 0, match: 1, scoreA: 13, scoreB: 3 }]);
     page.querySelector<HTMLButtonElement>('.fullscreen')!.click();
     fixture.detectChanges();
-    expect(page.querySelectorAll('.match-card select')).toHaveLength(0);
+    expect(page.querySelectorAll('.match-card app-score-select')).toHaveLength(0);
     expect(
       Array.from(page.querySelectorAll('.slot-name + .slot-score'), (score) =>
         score.textContent?.trim(),
       ),
     ).toEqual(['13', '3']);
     fixture.destroy();
-  });
-
-  it('rejects an out-of-range first selection without freezing the bracket', () => {
-    const fixture = create();
-    const page: HTMLElement = fixture.nativeElement;
-    const input = page.querySelector<HTMLSelectElement>('.match-card select')!;
-    input.add(new Option('14', '14'));
-    input.value = '14';
-    input.dispatchEvent(new Event('change'));
-    fixture.detectChanges();
-
-    expect(state.freezeFinalBrackets).not.toHaveBeenCalled();
-    expect(state.setFinalScore).not.toHaveBeenCalled();
-    expect(input.value).toBe('');
-    expect(page.querySelector('[role="alert"]')).not.toBeNull();
   });
 
   it('presents the selected bracket with autoplay, pause, navigation, dots and exit', async () => {

@@ -48,6 +48,8 @@ export const PLAKONDO_TEXT: Record<
     notEnoughTeams: string;
     matchScore: (match: number, team: string) => string;
     invalidMatchScore: string;
+    clearScore: string;
+    cancel: string;
     blockedTeamEdit: string;
     blockedByFinals: string;
     standingColumns: readonly { short: string; full: string }[];
@@ -119,6 +121,8 @@ export const PLAKONDO_TEXT: Record<
     notEnoughTeams: 'Affectez au moins deux équipes à cette poule pour afficher les parties.',
     matchScore: (match, team) => `Partie ${match} — Score de ${team}`,
     invalidMatchScore: 'Saisissez deux scores différents compris entre 0 et 13.',
+    clearScore: 'Effacer',
+    cancel: 'Annuler',
     blockedTeamEdit: 'Effacez les scores de cette équipe avant de la retirer de sa poule.',
     blockedByFinals:
       'Les équipes sont verrouillées car les tableaux des phases finales sont enregistrés.',
@@ -196,6 +200,8 @@ export const PLAKONDO_TEXT: Record<
     notEnoughTeams: 'Esleitu gutxienez bi talde multzo honi partidak ikusteko.',
     matchScore: (match, team) => `${match}. partida — ${team} taldearen puntuazioa`,
     invalidMatchScore: 'Sartu 0 eta 13 arteko bi puntuazio desberdin.',
+    clearScore: 'Ezabatu',
+    cancel: 'Utzi',
     blockedTeamEdit: 'Ezabatu taldearen puntuazioak multzotik kendu aurretik.',
     blockedByFinals: 'Taldeak blokeatuta daude azken koadroak gorde direlako.',
     standingColumns: [

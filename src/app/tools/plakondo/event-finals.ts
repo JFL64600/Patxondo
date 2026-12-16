@@ -263,6 +263,13 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
       opacity: 0.6;
       cursor: default;
     }
+    @media (pointer: coarse) {
+      button,
+      select {
+        min-height: 3rem;
+        min-width: 3rem;
+      }
+    }
     button svg {
       width: 1.5rem;
       height: 1.5rem;
