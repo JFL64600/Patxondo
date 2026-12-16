@@ -78,9 +78,13 @@ placement minimizes potential same-group encounters in each half, then in each s
 The two highest-ranked teams from a group are separated when possible; with three or four teams
 from a group, different quarters are preferred. Group separation never takes a bye away from a
 higher-ranked team, so an earlier encounter can be unavoidable in an incomplete bracket.
-All rounds through the final are displayed. Brackets are derived from the
-saved pool results, so they need no separate storage and update when those results change.
-Final-phase score entry is not yet available.
+All rounds through the final are displayed. Before a score is entered, brackets are previews
+derived from the saved pool results. Typing the first final score freezes the brackets in the event
+setup; later pool-result changes do not recalculate them. A match result is saved once both scores
+are valid. Team names and group assignments are locked once the brackets are frozen. Scores can be
+entered for a match once both teams are known, from the normal view only; fullscreen presentation
+displays saved scores without editing controls. Changing a winner clears scores from its dependent
+later matches after confirmation.
 The save transaction checks a revision to prevent overwriting concurrent edits. Deleting an event
 also deletes its team setup atomically.
 The team editor's store handles draft state and autosave separately from presentation. Event
@@ -92,7 +96,7 @@ be treated as database access controls.
 
 Publish the rules in `firestore.rules` to the `default` database in the Firebase console; both
 collections and the atomic name reservation are required. Publish the updated rules before saving
-match scores from the **Déroulé** tab. The rules limit new events to 64 teams
+match scores from the **Déroulé** and **Phases finales** tabs. The rules limit new events to 64 teams
 and enforce uniqueness for events
 created through them, but the application does not enable authentication: anyone can read, create
 and delete events and modify team setups, so the rules are not suitable for protecting a public

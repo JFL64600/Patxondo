@@ -19,15 +19,14 @@ import {
 import { withEventMatchScores } from './core/tournament/event-teams';
 import {
   createRoundRobinMatches,
-  MAX_SCORE,
-  MIN_SCORE,
   rankRoundRobin,
 } from './core/tournament/tournament';
 import { PLAKONDO_TEXT } from './plakondo-text';
+import { ScoreSelect } from './score-select';
 
 @Component({
   selector: 'app-event-tournament',
-  imports: [NgTemplateOutlet],
+  imports: [NgTemplateOutlet, ScoreSelect],
   host: {
     '[class.presenting]': 'presenting()',
     '(document:fullscreenchange)': 'onFullscreenChange()',
@@ -285,23 +284,14 @@ import { PLAKONDO_TEXT } from './plakondo-text';
                 <li>
                   <span>{{ match.nameA }}</span>
                   @for (side of sides; track side) {
-                    <select
-                      [attr.aria-label]="
+                    <app-score-select
+                      [label]="
                         text().matchScore(index + 1, match[side === 'scoreA' ? 'nameA' : 'nameB'])
                       "
-                      (change)="setScore(match, side, $event)"
-                    >
-                      <option value="" [selected]="match[side] === null">—</option>
-                      @for (points of scoreOptions; track points) {
-                        <option
-                          [value]="points"
-                          [selected]="match[side] === points"
-                          [disabled]="match[side === 'scoreA' ? 'scoreB' : 'scoreA'] === points"
-                        >
-                          {{ points }}
-                        </option>
-                      }
-                    </select>
+                      [score]="match[side]"
+                      [opponent]="match[side === 'scoreA' ? 'scoreB' : 'scoreA']"
+                      (scoreChange)="setScore(match, side, $event)"
+                    />
                   }
                   <span>{{ match.nameB }}</span>
                 </li>
@@ -493,10 +483,6 @@ export class EventTournament {
   });
   protected readonly invalidScore = signal(false);
   protected readonly sides = ['scoreA', 'scoreB'] as const;
-  protected readonly scoreOptions = Array.from(
-    { length: MAX_SCORE - MIN_SCORE + 1 },
-    (_, index) => index + MIN_SCORE,
-  );
   private readonly teams = computed(() => this.groupTeams(this.group()));
   protected readonly matches = computed(() => this.buildMatches(this.teams()));
   protected readonly standings = computed(() => rankRoundRobin(this.teams(), this.matches()));
@@ -595,17 +581,15 @@ export class EventTournament {
   protected setScore(
     match: ReturnType<typeof this.matches>[number],
     side: (typeof this.sides)[number],
-    event: Event,
+    score: number | null,
   ): void {
-    const select = event.target as HTMLSelectElement;
     const changed = this.state.setScore({
       first: Number(match.teamAId),
       second: Number(match.teamBId),
       scoreA: match.scoreA,
       scoreB: match.scoreB,
-      [side]: select.value === '' ? null : Number(select.value),
+      [side]: score,
     });
     this.invalidScore.set(!changed);
-    if (!changed) select.value = String(match[side] ?? '');
   }
 }

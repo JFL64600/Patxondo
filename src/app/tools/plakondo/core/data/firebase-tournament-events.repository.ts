@@ -19,6 +19,13 @@ import {
   type EventTeamSetup,
 } from '../tournament/event-teams';
 import {
+  isFinalBracket,
+  isFinalBracketScore,
+  validateFinalBracketScores,
+  type FinalBracket,
+  type FinalBracketScore,
+} from '../tournament/final-brackets';
+import {
   isSupportedTeamCount,
   isValidEventName,
   isValidTeamCount,
@@ -133,9 +140,13 @@ export class FirebaseTournamentEventsRepository implements TournamentEventsRepos
     teams: readonly EventTeam[],
     revision: number,
     scores: readonly EventMatchScore[] = [],
+    finalBrackets?: readonly FinalBracket[],
+    finalScores?: readonly FinalBracketScore[],
   ): Promise<number> {
     validateEventTeams(teams, event.teamCount);
     validateEventScores(teams, scores);
+    if (finalBrackets) validateFinalBracketScores(finalBrackets, finalScores ?? []);
+    else if (finalScores?.length) throw new RangeError('Final scores require a saved bracket.');
     if (!Number.isSafeInteger(revision) || revision < 0) {
       throw new RangeError('The revision must be a non-negative integer.');
     }
@@ -154,10 +165,21 @@ export class FirebaseTournamentEventsRepository implements TournamentEventsRepos
       const current = snapshot.exists() ? mapEventSetup(snapshot.data(), event.teamCount) : null;
       if ((current?.revision ?? 0) !== revision) throw new EventSetupConflictError();
       const nextRevision = revision + 1;
+      const savedBrackets = finalBrackets ?? current?.finalBrackets;
+      const savedFinalScores = finalScores ?? current?.finalScores;
       transaction.set(setupRef, {
         revision: nextRevision,
         teams: [...teams],
         ...(scores.length ? { scores: [...scores] } : {}),
+        ...(savedBrackets
+          ? {
+              finalBrackets: savedBrackets.map((bracket) => ({
+                ...bracket,
+                rounds: bracket.rounds.map((matches) => ({ matches })),
+              })),
+            }
+          : {}),
+        ...(savedFinalScores?.length ? { finalScores: [...savedFinalScores] } : {}),
       });
       return nextRevision;
     });
@@ -213,10 +235,52 @@ function mapEventSetup(data: DocumentData, teamCount: number): EventTeamSetup {
   });
   validateEventTeams(teams, teamCount);
   const scores: unknown = data['scores'];
-  if (scores === undefined) return { revision: data['revision'], teams };
-  if (!Array.isArray(scores) || !scores.every(isEventMatchScore)) {
+  if (scores !== undefined && (!Array.isArray(scores) || !scores.every(isEventMatchScore))) {
     throw new Error('The event setup has invalid match scores.');
   }
-  validateEventScores(teams, scores);
-  return { revision: data['revision'], teams, scores };
+  if (scores !== undefined) validateEventScores(teams, scores);
+  const rawFinalBrackets: unknown = data['finalBrackets'];
+  const finalBrackets = readFinalBrackets(rawFinalBrackets);
+  const rawFinalScores: unknown = data['finalScores'];
+  const finalScores =
+    Array.isArray(rawFinalScores) && rawFinalScores.every(isFinalBracketScore)
+      ? rawFinalScores.filter(isFinalBracketScore)
+      : undefined;
+  if (rawFinalScores !== undefined && finalScores === undefined) {
+    throw new Error('The event setup has invalid final scores.');
+  }
+
+  function readFinalBrackets(value: unknown): readonly FinalBracket[] | undefined {
+    if (value === undefined) return undefined;
+    if (!Array.isArray(value)) throw new Error('The event setup has invalid final brackets.');
+    return value.map((bracket: unknown) => {
+      if (
+        typeof bracket !== 'object' ||
+        bracket === null ||
+        !('rounds' in bracket) ||
+        !Array.isArray(bracket.rounds)
+      ) {
+        throw new Error('The event setup has invalid final brackets.');
+      }
+      const rounds = bracket.rounds.map((round: unknown) =>
+        typeof round === 'object' && round !== null && 'matches' in round ? round.matches : round,
+      );
+      const decoded = { ...bracket, rounds };
+      if (!isFinalBracket(decoded)) throw new Error('The event setup has invalid final brackets.');
+      return decoded;
+    });
+  }
+  if (finalScores !== undefined && finalBrackets === undefined) {
+    throw new Error('The event setup has final scores without saved brackets.');
+  }
+  if (finalBrackets !== undefined) {
+    validateFinalBracketScores(finalBrackets, finalScores ?? []);
+  }
+  return {
+    revision: data['revision'],
+    teams,
+    ...(scores !== undefined ? { scores } : {}),
+    ...(finalBrackets !== undefined ? { finalBrackets } : {}),
+    ...(finalScores !== undefined ? { finalScores } : {}),
+  };
 }

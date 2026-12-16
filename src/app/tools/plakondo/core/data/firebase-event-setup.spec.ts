@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { FIRESTORE } from '../../../../core/firebase/firebase.tokens';
+import { createFinalBrackets } from '../tournament/final-brackets';
 import { EventSetupConflictError } from './tournament-events.repository';
 import { FirebaseTournamentEventsRepository } from './firebase-tournament-events.repository';
 
@@ -142,6 +143,43 @@ describe('Firestore team setup repository', () => {
     await repository.deleteEvent(event.id);
     expect(fake.writes).toEqual(['events/event-1', 'event-names/n-tournoi', setupPath]);
     expect(fake.documents.has(setupPath)).toBe(false);
+  });
+
+  it('saves and reads the frozen final bracket and its first score in one setup revision', async () => {
+    const repository = TestBed.inject(FirebaseTournamentEventsRepository);
+    const assigned = [
+      { name: 'A', group: 1 },
+      { name: 'B', group: 1 },
+    ];
+    const poolScores = [{ first: 0, second: 1, scoreA: 13, scoreB: 3 }];
+    const result = createFinalBrackets(assigned, poolScores);
+    if (result.status !== 'ready') throw new Error(result.status);
+    const finalScores = [{ bracket: 0, match: 1, scoreA: 13, scoreB: 3 }];
+
+    await expect(
+      repository.saveSetup(event, assigned, 0, poolScores, result.brackets, finalScores),
+    ).resolves.toBe(1);
+    expect(fake.documents.get(setupPath)).toEqual({
+      revision: 1,
+      teams: assigned,
+      scores: poolScores,
+      finalBrackets: result.brackets.map((bracket) => ({
+        ...bracket,
+        rounds: bracket.rounds.map((matches) => ({ matches })),
+      })),
+      finalScores,
+    });
+
+    const onSetup = vi.fn();
+    repository.watchSetup(event, onSetup, vi.fn());
+    fake.callback?.({ exists: () => true, data: () => fake.documents.get(setupPath) ?? {} });
+    expect(onSetup).toHaveBeenCalledWith({
+      revision: 1,
+      teams: assigned,
+      scores: poolScores,
+      finalBrackets: result.brackets,
+      finalScores,
+    });
   });
 
   it('round-trips match scores, rejects a draw and removes cleared scores', async () => {

@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { vi } from 'vitest';
 import { EventTeamsStore } from './core/data/event-teams.store';
 import type { EventMatchScore } from './core/tournament/event-teams';
+import type { FinalBracket, FinalBracketScore } from './core/tournament/final-brackets';
 import { EventFinals } from './event-finals';
 
 describe('final phase presentation', () => {
@@ -17,10 +18,28 @@ describe('final phase presentation', () => {
         : [],
     ),
   );
-  let state: { teams: WritableSignal<typeof teams>; scores: WritableSignal<EventMatchScore[]> };
+  let state: {
+    teams: WritableSignal<typeof teams>;
+    scores: WritableSignal<EventMatchScore[]>;
+    finalBrackets: WritableSignal<readonly FinalBracket[] | null>;
+    finalScores: WritableSignal<readonly FinalBracketScore[]>;
+    saving: WritableSignal<boolean>;
+    freezeFinalBrackets: ReturnType<typeof vi.fn>;
+    hasDependentFinalScores: ReturnType<typeof vi.fn>;
+    setFinalScore: ReturnType<typeof vi.fn>;
+  };
 
   beforeEach(() => {
-    state = { teams: signal(teams), scores: signal(scores) };
+    state = {
+      teams: signal(teams),
+      scores: signal(scores),
+      finalBrackets: signal<readonly FinalBracket[] | null>(null),
+      finalScores: signal<readonly FinalBracketScore[]>([]),
+      saving: signal(false),
+      freezeFinalBrackets: vi.fn(() => true),
+      hasDependentFinalScores: vi.fn(() => false),
+      setFinalScore: vi.fn(() => true),
+    };
     TestBed.configureTestingModule({
       imports: [EventFinals],
       providers: [{ provide: EventTeamsStore, useValue: state }],
@@ -119,6 +138,32 @@ describe('final phase presentation', () => {
     expect(page.querySelectorAll('.round')).toHaveLength(1);
     expect(page.querySelectorAll('.round.final li')).toHaveLength(1);
     expect(page.querySelectorAll('.round.left, .round.right')).toHaveLength(0);
+  });
+
+  it('freezes the bracket on the first score entry and keeps score inputs out of fullscreen', () => {
+    const fixture = create();
+    const page: HTMLElement = fixture.nativeElement;
+    const inputs = page.querySelectorAll<HTMLSelectElement>('.match-card select');
+    expect(inputs.length).toBeGreaterThan(0);
+    expect(inputs[0].closest('.slot')?.querySelector('.slot-name strong')).not.toBeNull();
+    inputs[0].value = '13';
+    inputs[0].dispatchEvent(new Event('change'));
+    fixture.detectChanges();
+    expect(state.freezeFinalBrackets).toHaveBeenCalledOnce();
+    expect(inputs[0].value).toBe('13');
+    expect(inputs[1].querySelector<HTMLOptionElement>('option[value="13"]')?.disabled).toBe(true);
+    expect(state.setFinalScore).not.toHaveBeenCalled();
+    inputs[1].value = '3';
+    inputs[1].dispatchEvent(new Event('change'));
+    expect(state.setFinalScore).toHaveBeenCalledWith(0, 1, 13, 3);
+
+    state.finalScores.set([{ bracket: 0, match: 1, scoreA: 13, scoreB: 3 }]);
+    page.querySelector<HTMLButtonElement>('.fullscreen')!.click();
+    fixture.detectChanges();
+    expect(page.querySelectorAll('.match-card select')).toHaveLength(0);
+    expect(Array.from(page.querySelectorAll('.slot-name + .slot-score'), (score) => score.textContent?.trim()))
+      .toEqual(['13', '3']);
+    fixture.destroy();
   });
 
   it('presents the selected bracket with autoplay, pause, navigation, dots and exit', async () => {
