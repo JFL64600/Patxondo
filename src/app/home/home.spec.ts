@@ -3,7 +3,7 @@ import { provideRouter } from '@angular/router';
 import { Home } from './home';
 
 describe('Home', () => {
-  it('displays only the Plakondo tile linking to the tool', async () => {
+  it('links to both tools from the portal', async () => {
     await TestBed.configureTestingModule({
       imports: [Home],
       providers: [provideRouter([])],
@@ -12,10 +12,12 @@ describe('Home', () => {
     const fixture = TestBed.createComponent(Home);
     await fixture.whenStable();
     const home = fixture.nativeElement as HTMLElement;
-    const tile = home.querySelector<HTMLAnchorElement>('.tool-card');
-
-    expect(home.textContent?.trim()).toBe('Plakondo');
-    expect(tile?.getAttribute('href')).toBe('/plakondo');
-    expect(tile?.querySelector('img')?.getAttribute('src')).toBe('images/plakondo.svg');
+    const tiles = Array.from(home.querySelectorAll<HTMLAnchorElement>('.tool-card'));
+    expect(tiles.map((tile) => tile.textContent?.trim())).toEqual(['Plakondo', 'Karaokondo']);
+    expect(tiles.map((tile) => tile.getAttribute('href'))).toEqual(['/plakondo', '/karaokondo']);
+    expect(tiles.map((tile) => tile.querySelector('img')?.getAttribute('src'))).toEqual([
+      'images/plakondo.svg',
+      'images/karaokondo.svg',
+    ]);
   });
 });

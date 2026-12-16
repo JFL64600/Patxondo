@@ -18,5 +18,9 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./tools/plakondo/event-detail').then((module) => module.EventDetail),
   },
+  {
+    path: 'karaokondo',
+    loadComponent: () => import('./tools/karaokondo/karaokondo').then((module) => module.Karaokondo),
+  },
   { path: '**', redirectTo: '' },
 ];

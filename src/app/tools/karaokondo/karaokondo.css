@@ -1,0 +1,176 @@
+.karaokondo-page {
+  display: grid;
+  gap: 1.25rem;
+  margin: 0 auto;
+  max-width: 68rem;
+  padding: clamp(1.25rem, 4vw, 2rem);
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+p {
+  color: var(--muted);
+  margin: 0.6rem 0;
+}
+
+.setup {
+  display: grid;
+  gap: inherit;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+}
+
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  min-width: 0;
+  padding: clamp(1rem, 3vw, 1.5rem);
+}
+
+.actions,
+.section-header {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.section-header {
+  justify-content: space-between;
+}
+
+button,
+input[type='text'] {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  color: var(--ink);
+  min-height: 2.5rem;
+  padding: 0.45rem 0.75rem;
+}
+
+button:not(:disabled),
+summary {
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.55;
+}
+
+button:not(:disabled):hover {
+  border-color: var(--accent);
+}
+
+.primary {
+  background: var(--tile);
+  border-color: var(--tile);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+
+.primary:not(:disabled):hover {
+  background: var(--tile-hover);
+}
+
+.participant-form {
+  margin-top: 0.75rem;
+}
+
+.participant-form .actions {
+  margin-top: 0.3rem;
+}
+
+input[type='text'] {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+input[type='checkbox'] {
+  accent-color: var(--tile);
+}
+
+ul {
+  margin: 0.75rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.participants {
+  display: grid;
+  gap: 0.25rem;
+  list-style: none;
+  padding: 0;
+}
+
+.participants li {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: space-between;
+}
+
+.catalogue {
+  max-height: 16rem;
+  overflow: auto;
+}
+
+.stage {
+  text-align: center;
+}
+
+.stage:fullscreen {
+  display: flex;
+  flex-direction: column;
+  justify-content: safe center;
+  overflow: auto;
+}
+
+.result {
+  padding: 1.25rem 0;
+}
+
+.result:empty {
+  padding: 0.5rem 0;
+}
+
+.result h3 {
+  font-size: clamp(1.75rem, 7vw, 4.5rem);
+}
+
+.result p {
+  font-size: clamp(1.1rem, 3vw, 2rem);
+}
+
+.stage-actions {
+  justify-content: center;
+}
+
+.countdown {
+  color: var(--accent);
+  font-size: clamp(2.5rem, 12vw, 8rem);
+  font-weight: 750;
+}
+
+video {
+  display: block;
+  margin: 1rem auto;
+  max-height: 70vh;
+  max-width: 100%;
+}
+
+.notice {
+  background: var(--accent-soft);
+  border-radius: 0.4rem;
+  color: var(--ink);
+  padding: 0.6rem 0.75rem;
+}
+
+.history li + li {
+  margin-top: 0.4rem;
+}

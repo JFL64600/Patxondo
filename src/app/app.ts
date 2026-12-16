@@ -50,7 +50,12 @@ export class App {
     ),
     { initialValue: this.router.url },
   );
-  protected readonly isPlakondo = computed(() => /^\/plakondo(?:\/|\?|#|$)/.test(this.url()));
+  protected readonly toolName = computed(() => {
+    const url = this.url();
+    if (/^\/plakondo(?:\/|\?|#|$)/.test(url)) return 'Plakondo';
+    if (/^\/karaokondo(?:\?|#|$)/.test(url)) return 'Karaokondo';
+    return null;
+  });
   protected readonly isEventDetail = computed(() =>
     /^\/plakondo\/events\/[^/?#]+/.test(this.url()),
   );
