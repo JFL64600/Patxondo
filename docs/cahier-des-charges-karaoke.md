@@ -1,4 +1,8 @@
-# Cahier des charges — Outil Karaoké (Patxondo)
+# Cahier des charges — Karaokondo (Patxondo)
+
+Le prototype disponible dans Patxondo crée son catalogue à partir du dossier choisi et permet de
+jouer une soirée avec des tirages solo. L'import du classeur, le catalogue éditable, les règles de
+tirage avancées et le partage via Firestore décrivent la cible, pas le prototype.
 
 ## 1. Contexte
 
@@ -20,8 +24,8 @@ un cas normal, que l'outil doit gérer de façon transparente.
 
 ## 2. Intégration dans Patxondo
 
-- Nouvel outil dans `src/app/tools/karaoke`, chargé à la demande, route racine `/karaoke`.
-- Une carte « Karaoké » sur la page d'accueil du portail, à côté de Plakondo.
+- Nouvel outil dans `src/app/tools/karaokondo`, chargé à la demande, route racine `/karaokondo`.
+- Une carte « Karaokondo » sur la page d'accueil du portail, à côté de Plakondo.
 - Respect du layout, des thèmes clair/sombre et de la palette existants.
 - Libellés traduits en **français** et en **basque**, comme le reste du portail.
 - Compatible avec le déploiement GitHub Pages actuel (`build:pages`) : aucun serveur n'est nécessaire pour

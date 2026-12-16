@@ -13,11 +13,11 @@
           [attr.aria-label]="
             isEventDetail()
               ? 'Plakondo, ' + text().events
-              : isPlakondo()
-                ? 'Plakondo, ' + text().portal
+              : toolName()
+                ? toolName() + ', ' + text().portal
                 : 'Patxondo, ' + text().home
           "
-          >{{ isPlakondo() ? 'Plakondo' : 'Patxondo' }}</a
+          >{{ toolName() ?? 'Patxondo' }}</a
         >
       </div>
       @if (isEventDetail() && pageTitle.title(); as title) {

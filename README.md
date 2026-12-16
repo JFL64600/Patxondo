@@ -6,6 +6,18 @@ Plakondo the portal itself or introducing a dependency on Gaia.
 
 Planned improvements are tracked in the [Plakondo requirements](docs/cahier-des-charges-plakondo.md).
 
+## Karaokondo
+
+Open **Karaokondo** from the portal or at `/karaokondo`. Choose a local folder of videos and add
+the people present to start a karaoke session. The prototype lists supported videos in the folder
+and its subfolders; name files `Artist - Title.mp4` to show both fields at the draw. Each completed
+song goes into the night's history. Use **Nouvelle soirée** to clear the history and singer rotation
+without losing the participant list.
+
+Videos are played from local files, never uploaded. The browser remembers participants and history;
+choose the video folder again after reloading. The [Karaokondo requirements](docs/cahier-des-charges-karaoke.md)
+describe the planned Excel import, shared catalogue and advanced draw rules.
+
 ## Development
 
 ```bash
@@ -20,6 +32,7 @@ The development server is available at `http://localhost:4200/`.
 - `src/app/app.*` — portal layout, navigation, and route configuration.
 - `src/app/home` — Patxondo portal home page.
 - `src/app/tools/plakondo` — Plakondo pages and tournament domain rules.
+- `src/app/tools/karaokondo` — local video catalogue, draw rules, and karaoke session.
 - `src/app/tools/plakondo/core/data` — event repository contract and Firebase/Firestore adapter.
 - `src/app/core/firebase` — Firebase web configuration and Angular providers.
 - `src/app/shared/events` — reusable event list, card and creation panel, based on Gaia's layout.

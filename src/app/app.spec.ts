@@ -2,6 +2,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { App } from './app';
+import { routes } from './app.routes';
 import { PageTitleService } from './core/navigation/page-title.service';
 
 @Component({ template: '' })
@@ -96,5 +97,21 @@ describe('App', () => {
     expect(document.documentElement.lang).toBe('eu');
     expect(localStorage.getItem('patxondo.language')).toBe('eu');
     expect(fixture.nativeElement.querySelector('.skip-link')?.textContent).toBe('Joan edukira');
+  });
+
+  it('loads Karaokondo on its own route and keeps the header linked to the portal', async () => {
+    const router = TestBed.inject(Router);
+    router.resetConfig(routes);
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+
+    await router.navigateByUrl('/karaokondo');
+    fixture.detectChanges();
+
+    const page = fixture.nativeElement as HTMLElement;
+    expect(page.querySelector('main h1')?.textContent).toBe('Karaokondo');
+    const brand = page.querySelector<HTMLAnchorElement>('.brand-name');
+    expect(brand?.textContent).toBe('Karaokondo');
+    expect(brand?.getAttribute('href')).toBe('/');
   });
 });
