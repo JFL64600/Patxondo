@@ -1,4 +1,4 @@
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT } from '@angular/common';
 import {
   Component,
   computed,
@@ -25,14 +25,15 @@ import {
   type FinalBracketScore,
 } from './core/tournament/final-brackets';
 import { isScoreInRange } from './core/tournament/tournament';
+import { FinalBracketTable } from './final-bracket-table';
+import { FinalMatch, type FinalMatchScores } from './final-match';
+import { FinalRounds } from './final-rounds';
 import { PLAKONDO_TEXT } from './plakondo-text';
-import { ScoreSelect } from './score-select';
-
-type ScorePair = { scoreA: number | null; scoreB: number | null };
 
 @Component({
   selector: 'app-event-finals',
-  imports: [NgTemplateOutlet, ScoreSelect],
+  imports: [FinalBracketTable, FinalMatch, FinalRounds],
+  styleUrl: './finals-navigation.css',
   host: {
     '[class.presenting]': 'presenting()',
     tabindex: '-1',
@@ -148,123 +149,32 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
             </button>
           }
         </div>
-        <ng-template #slot let-slot>
-          @switch (slot.kind) {
-            @case ('team') {
-              <strong
-                [attr.title]="
-                  presenting() ? null : text().qualification(slot.team.group, slot.team.position)
-                "
-                >{{ slot.team.teamName }}</strong
-              >
-            }
-            @case ('bye') {
-              <span class="bye">{{ text().bye }}</span>
-            }
-            @case ('winner') {
-              <span>{{ text().matchWinner(slot.match) }}</span>
-            }
-          }
-        </ng-template>
-        <ng-template #matchCard let-match>
-          <div class="match-card">
-            @let resolved = resolvedMatches().get(match.number);
-            @let scores = scoresFor(match.number);
-            @for (row of scoreRows; track row.slot) {
-              @let team = resolved?.[row.slot];
-              <div class="slot">
-                <span class="slot-name">
-                  <ng-container
-                    *ngTemplateOutlet="
-                      slot;
-                      context: {
-                        $implicit: team ? { kind: 'team', team } : match[row.slot],
-                      }
-                    "
-                  />
-                </span>
-                @if (presenting()) {
-                  @if (resolved?.score; as saved) {
-                    <strong class="slot-score">{{ saved[row.score] }}</strong>
-                  }
-                } @else if (team && resolved?.first && resolved?.second) {
-                  <app-score-select
-                    [label]="text().matchScore(match.number, team.teamName)"
-                    [score]="scores[row.score]"
-                    [opponent]="scores[row.opponent]"
-                    [disabled]="state.saving()"
-                    (scoreChange)="saveFinalScore(match.number, row.score, $event)"
-                  />
-                }
-              </div>
-            }
-          </div>
+        <ng-template #matchTemplate let-match>
+          <li
+            appFinalMatch
+            [match]="match"
+            [resolved]="resolvedMatches().get(match.number)"
+            [scores]="scoresFor(match.number)"
+            [presenting]="presenting()"
+            [saving]="state.saving()"
+            (scoreChange)="saveFinalScore(match.number, $event.side, $event.score)"
+          ></li>
         </ng-template>
         @if (current(); as bracket) {
           <article>
             @if (mobile()) {
-              <div class="match-list">
-                <div class="navigation">
-                  <button
-                    type="button"
-                    [disabled]="selectedRound() === 0"
-                    [attr.aria-label]="text().previousRound"
-                    (click)="selectedRound.update((index) => index - 1)"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M15 5l-7 7 7 7" />
-                    </svg>
-                  </button>
-                  <select [attr.aria-label]="text().round" (change)="selectRound($event)">
-                    @for (round of bracket.rounds; track $index) {
-                      <option [value]="$index" [selected]="$index === selectedRound()">
-                        {{ text().finalRound(round.length) }}
-                      </option>
-                    }
-                  </select>
-                  <button
-                    type="button"
-                    [disabled]="selectedRound() >= bracket.rounds.length - 1"
-                    [attr.aria-label]="text().nextRound"
-                    (click)="selectedRound.update((index) => index + 1)"
-                  >
-                    <svg viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M9 5l7 7-7 7" />
-                    </svg>
-                  </button>
-                </div>
-                <ol>
-                  @for (match of bracket.rounds[selectedRound()]; track match.number) {
-                    <li>
-                      <small class="match-label">{{ text().finalMatch(match.number) }}</small>
-                      <ng-container *ngTemplateOutlet="matchCard; context: { $implicit: match }" />
-                    </li>
-                  }
-                </ol>
-              </div>
+              <app-final-rounds
+                [rounds]="bracket.rounds"
+                [selected]="selectedRound()"
+                [matchTemplate]="matchTemplate"
+                (roundChange)="selectedRound.set($event)"
+              />
             } @else {
-              <div class="bracket">
-                @for (column of columns(); track $index) {
-                  <section
-                    class="round"
-                    [class.left]="column.side === 'left'"
-                    [class.right]="column.side === 'right'"
-                    [class.final]="column.side === 'final'"
-                  >
-                    <h3>{{ text().finalRound(column.matchCount) }}</h3>
-                    <ol>
-                      @for (match of column.matches; track match.number) {
-                        <li>
-                          <small class="match-label">{{ text().finalMatch(match.number) }}</small>
-                          <ng-container
-                            *ngTemplateOutlet="matchCard; context: { $implicit: match }"
-                          />
-                        </li>
-                      }
-                    </ol>
-                  </section>
-                }
-              </div>
+              <app-final-bracket-table
+                [rounds]="bracket.rounds"
+                [presenting]="presenting()"
+                [matchTemplate]="matchTemplate"
+              />
             }
           </article>
         }
@@ -284,60 +194,6 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
       color: var(--ink);
       padding: clamp(1rem, 3vw, 3rem);
       font-size: clamp(1rem, 1.6vw, 1.6rem);
-    }
-    .navigation {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .mobile .navigation {
-      display: grid;
-      grid-template-columns: 3rem minmax(0, 1fr) 3rem;
-    }
-    .mobile .navigation select {
-      min-width: 0;
-      width: 100%;
-      height: 3rem;
-    }
-    button,
-    select {
-      border: 1px solid var(--line);
-      border-radius: 0.4rem;
-      background: var(--surface);
-      color: inherit;
-      font: inherit;
-      min-height: 2.75rem;
-      padding: 0.4rem;
-    }
-    button {
-      min-width: 2.75rem;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-    button:disabled {
-      opacity: 0.6;
-      cursor: default;
-    }
-    @media (pointer: coarse) {
-      button,
-      select {
-        min-height: 3rem;
-        min-width: 3rem;
-      }
-    }
-    button svg {
-      width: 1.5rem;
-      height: 1.5rem;
-    }
-    svg path {
-      fill: none;
-      stroke: currentColor;
-      stroke-width: 2.5;
-      stroke-linecap: round;
-      stroke-linejoin: round;
     }
     .play path[fill] {
       fill: currentColor;
@@ -374,76 +230,6 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
     }
     article {
       margin-top: 0.5rem;
-    }
-    h3 {
-      font-size: 1em;
-      margin-top: 0;
-    }
-    .bracket {
-      display: flex;
-      gap: 0.75rem;
-      overflow-x: auto;
-      padding-bottom: 1rem;
-    }
-    .match-list {
-      display: grid;
-      gap: 1.25rem;
-      margin-top: 1rem;
-    }
-    .match-list ol {
-      gap: 0.75rem;
-    }
-    .round {
-      flex: 1 0 6rem;
-      display: flex;
-      flex-direction: column;
-    }
-    :host(:not(.presenting)) .round {
-      flex-basis: 9rem;
-    }
-    .round h3 {
-      text-align: center;
-    }
-    .round.final .match-card {
-      border-color: var(--accent);
-    }
-    ol {
-      display: flex;
-      flex-direction: column;
-      justify-content: space-around;
-      gap: 1rem;
-      flex: 1;
-      list-style: none;
-      padding: 0;
-      margin: 0;
-    }
-    .match-label {
-      display: block;
-      padding-inline: 0.5rem;
-    }
-    .match-card {
-      border: 1px solid var(--line);
-      border-radius: 0.5rem;
-      padding-inline: 0.5rem;
-    }
-    .slot {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 0.5rem;
-      padding: 0.5rem;
-      min-height: 3.5rem;
-    }
-    .slot-name {
-      min-width: 0;
-      overflow-wrap: anywhere;
-    }
-    .slot + .slot {
-      border-top: 1px solid var(--line);
-    }
-    small,
-    .bye {
-      color: var(--muted);
     }
   `,
 })
@@ -489,34 +275,12 @@ export class EventFinals {
       ? resolveFinalBracketMatches(bracket, this.selected(), this.state.finalScores())
       : new Map<number, FinalMatchParticipants>();
   });
-  protected readonly scoreRows = [
-    { slot: 'first', score: 'scoreA', opponent: 'scoreB' },
-    { slot: 'second', score: 'scoreB', opponent: 'scoreA' },
-  ] as const;
   private readonly drafts = linkedSignal(() => {
     this.eventId();
-    return new Map<string, { scores: ScorePair; base: FinalBracketScore | null; teams: string }>();
-  });
-  protected readonly columns = computed(() => {
-    const bracket = this.current();
-    if (!bracket) return [];
-    const rounds = bracket.rounds.slice(0, -1);
-    return [
-      ...rounds.map((round) => ({
-        side: 'left',
-        matchCount: round.length,
-        matches: round.slice(0, round.length / 2),
-      })),
-      { side: 'final', matchCount: 1, matches: bracket.rounds[bracket.rounds.length - 1] },
-      ...rounds
-        .slice()
-        .reverse()
-        .map((round) => ({
-          side: 'right',
-          matchCount: round.length,
-          matches: round.slice(round.length / 2),
-        })),
-    ];
+    return new Map<
+      string,
+      { scores: FinalMatchScores; base: FinalBracketScore | null; teams: string }
+    >();
   });
   protected readonly presenting = signal(false);
   protected readonly playing = signal(true);
@@ -556,11 +320,7 @@ export class EventFinals {
     this.selected.set(Number((event.target as HTMLSelectElement).value));
   }
 
-  protected selectRound(event: Event): void {
-    this.selectedRound.set(Number((event.target as HTMLSelectElement).value));
-  }
-
-  protected scoresFor(matchNumber: number): ScorePair {
+  protected scoresFor(matchNumber: number): FinalMatchScores {
     const match = this.resolvedMatches().get(matchNumber);
     const base = match?.score ?? null;
     const draft = this.drafts().get(`${this.selected()}:${matchNumber}`);
@@ -573,7 +333,11 @@ export class EventFinals {
     return `${match?.first?.teamId ?? ''}:${match?.second?.teamId ?? ''}`;
   }
 
-  protected saveFinalScore(matchNumber: number, side: keyof ScorePair, score: number | null): void {
+  protected saveFinalScore(
+    matchNumber: number,
+    side: keyof FinalMatchScores,
+    score: number | null,
+  ): void {
     if (this.presenting()) return;
     this.scoreError.set(false);
     const match = this.resolvedMatches().get(matchNumber);

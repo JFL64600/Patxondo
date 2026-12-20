@@ -1,4 +1,4 @@
-import { DOCUMENT, NgTemplateOutlet } from '@angular/common';
+import { DOCUMENT } from '@angular/common';
 import {
   Component,
   computed,
@@ -22,46 +22,17 @@ import { withEventMatchScores } from './core/tournament/event-teams';
 import { createRoundRobinMatches, rankRoundRobin } from './core/tournament/tournament';
 import { PLAKONDO_TEXT } from './plakondo-text';
 import { ScoreSelect } from './score-select';
+import { TournamentStandings } from './tournament-standings';
 
 @Component({
   selector: 'app-event-tournament',
-  imports: [NgTemplateOutlet, ScoreSelect],
+  imports: [ScoreSelect, TournamentStandings],
   host: {
     '[class.presenting]': 'presenting()',
     '(document:fullscreenchange)': 'fullscreen.sync()',
     '(document:keydown)': 'onKeydown($event)',
   },
   template: `
-    <ng-template #standingsTable let-rows>
-      <table
-        [attr.aria-label]="text().standings"
-        [attr.title]="presenting() ? null : text().standings"
-      >
-        <thead>
-          <tr>
-            <th scope="col">#</th>
-            <th scope="col">{{ text().teamHeading }}</th>
-            @for (column of text().standingColumns; track column.short) {
-              <th scope="col" [attr.aria-label]="column.full">
-                <abbr [title]="column.full">{{ column.short }}</abbr>
-              </th>
-            }
-          </tr>
-        </thead>
-        <tbody>
-          @for (team of rows; track team.teamId; let index = $index) {
-            <tr>
-              <td>{{ index + 1 }}</td>
-              <th scope="row">{{ team.teamName }}</th>
-              <td>{{ team.wins }}</td>
-              <td>{{ team.bonuses }}</td>
-              <td>{{ team.pointsConcededOnWins }}</td>
-              <td>{{ team.totalPoints }}</td>
-            </tr>
-          }
-        </tbody>
-      </table>
-    </ng-template>
     @if (presentationError(); as error) {
       <p role="alert">{{ error }}</p>
     }
@@ -197,9 +168,7 @@ import { ScoreSelect } from './score-select';
               </ol>
             </section>
             <section>
-              <ng-container
-                *ngTemplateOutlet="standingsTable; context: { $implicit: current.standings }"
-              />
+              <app-tournament-standings [rows]="current.standings" [presenting]="true" />
             </section>
           </div>
         } @else {
@@ -306,7 +275,7 @@ import { ScoreSelect } from './score-select';
             }
           </section>
           <section>
-            <ng-container *ngTemplateOutlet="standingsTable; context: { $implicit: standings() }" />
+            <app-tournament-standings [rows]="standings()" />
           </section>
         </div>
       }
@@ -456,23 +425,6 @@ import { ScoreSelect } from './score-select';
     }
     .matches span:first-child {
       text-align: end;
-    }
-    table {
-      border-collapse: collapse;
-      width: 100%;
-    }
-    th,
-    td {
-      border-bottom: 1px solid var(--line);
-      padding: 0.35rem 0.25rem;
-      text-align: center;
-    }
-    th:nth-child(2) {
-      text-align: start;
-      overflow-wrap: anywhere;
-    }
-    abbr {
-      text-decoration: none;
     }
     @media (pointer: coarse) {
       button,

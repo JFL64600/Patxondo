@@ -74,10 +74,12 @@ the team count. Team assignments and scores are saved
 automatically in `events/{id}/setup/current`; older events acquire a setup on their first edit.
 The **Phases finales** tab shows one bracket at a time, with arrow buttons and a selector for
 switching between Principale and Consolante, without rule descriptions or team/place counters.
-Each bracket displays its two halves facing each other, progressing from the outer rounds towards
-a single final in the center, both in the workspace and in fullscreen. Match numbers appear above
-their cards. A team's pool and finishing position are shown only on hover in the workspace.
-Its fullscreen presentation offers arrows, slide indicators, play/pause, and Escape to exit.
+On desktop, each bracket displays its two halves facing each other, progressing from the outer
+rounds towards a single final in the center, both in the workspace and in fullscreen. On mobile,
+the finals list the matches of one round at a time, with a round selector and arrow buttons; the
+finals and pool screens do not offer fullscreen. Match numbers appear above their cards. A team's
+pool and finishing position are shown only on hover in the workspace.
+The finals' fullscreen presentation offers arrows, slide indicators, play/pause, and Escape to exit.
 It cycles between brackets every five seconds and stops when the tab is hidden or results become
 incomplete. It derives single-elimination brackets once every team is named and
 assigned and every group match is finished. All group winners and runners-up enter the main
@@ -127,6 +129,12 @@ npm run check
 This runs Prettier, ESLint, unit tests and the GitHub Pages build, including Angular's strict
 template checks. To run the steps separately, use `npm run format:check`, `npm run lint`,
 `npm test -- --watch=false` or `npm run build:pages`.
+
+Run `npm run test:mobile` locally with Google Chrome installed (or set `MOBILE_TEST_BROWSER=msedge`
+to use Microsoft Edge). The command starts and stops an isolated Angular server. It checks round
+navigation, the native score dialog, draw prevention, and score persistence after a page reload.
+It uses the real application and autosave store with a browser-local test repository; it does not
+connect to Firebase or verify Firestore transactions or rules.
 
 ## GitHub Pages deployment
 

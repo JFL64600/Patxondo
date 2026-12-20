@@ -238,6 +238,41 @@ describe('event team setup', () => {
     );
   });
 
+  it('updates the visible pool standings from the score pad without offering fullscreen on mobile', () => {
+    const media = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', () => media);
+    try {
+      const fixture = create();
+      emitSetup({
+        revision: 1,
+        teams: [
+          { name: 'A', group: 1 },
+          { name: 'B', group: 1 },
+          ...Array.from({ length: 4 }, () => ({ name: '', group: null })),
+        ],
+        scores: [{ first: 0, second: 1, scoreA: 3, scoreB: null }],
+      });
+      const page: HTMLElement = fixture.nativeElement;
+      page.querySelector<HTMLButtonElement>('#event-tab-tournament')!.click();
+      fixture.detectChanges();
+      const panel = page.querySelector<HTMLElement>('#event-panel-tournament')!;
+      const standings = panel.querySelector('table[aria-label="Classement"]')!;
+      const leader = () => standings.querySelector('tbody th')?.textContent?.trim();
+      expect(panel.querySelector('.fullscreen')).toBeNull();
+      expect(leader()).toBe('A');
+      panel.querySelectorAll<HTMLButtonElement>('.matches .trigger')[1].click();
+      fixture.detectChanges();
+      const keys = Array.from(panel.querySelectorAll<HTMLButtonElement>('dialog .key'));
+      expect(keys.find((key) => key.textContent?.trim() === '3')?.disabled).toBe(true);
+      keys.find((key) => key.textContent?.trim() === '13')!.click();
+      fixture.detectChanges();
+      expect(leader()).toBe('B');
+      fixture.destroy();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('scores a partial group, prevents draws and protects scores when reassigning a team', async () => {
     vi.mocked(repository.saveSetup).mockResolvedValueOnce(2).mockResolvedValueOnce(3);
     const fixture = create();
