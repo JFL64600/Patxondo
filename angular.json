@@ -29,6 +29,15 @@
             ]
           },
           "configurations": {
+            "mobile-test": {
+              "optimization": false,
+              "fileReplacements": [
+                {
+                  "replace": "src/app/core/firebase/firebase.providers.ts",
+                  "with": "e2e/firebase.providers.ts"
+                }
+              ]
+            },
             "production": {
               "budgets": [
                 {
@@ -55,6 +64,9 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "configurations": {
+            "mobile-test": {
+              "buildTarget": "patxondo:build:mobile-test"
+            },
             "production": {
               "buildTarget": "patxondo:build:production"
             },

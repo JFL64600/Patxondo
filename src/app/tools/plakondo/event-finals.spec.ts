@@ -90,15 +90,22 @@ describe('final phase presentation', () => {
       fixture.detectChanges();
       expect(matchLabels()).toEqual(['Partie 7']);
       expect(next.disabled).toBe(true);
-      page.querySelectorAll<HTMLButtonElement>('.step')[1].click();
+      previous.click();
       fixture.detectChanges();
-      expect(rounds.value).toBe('0');
-
+      expect(rounds.value).toBe('1');
+      expect(matchLabels()).toEqual(['Partie 5', 'Partie 6']);
       media.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
       fixture.detectChanges();
       expect(page.querySelector('.match-list')).toBeNull();
       expect(page.querySelector('.bracket')).not.toBeNull();
       expect(page.querySelector('.fullscreen')).not.toBeNull();
+      media.dispatchEvent(Object.assign(new Event('change'), { matches: true }));
+      fixture.detectChanges();
+      const reopenedRounds = page.querySelector<HTMLSelectElement>('.match-list select')!;
+      expect(reopenedRounds.value).toBe('1');
+      page.querySelectorAll<HTMLButtonElement>('.step')[1].click();
+      fixture.detectChanges();
+      expect(reopenedRounds.value).toBe('0');
     } finally {
       vi.unstubAllGlobals();
     }
