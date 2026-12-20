@@ -58,6 +58,52 @@ describe('final phase presentation', () => {
     return fixture;
   }
 
+  it('navigates one round at a time on mobile with arrows or the round selector', () => {
+    const media = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', () => media);
+    try {
+      const fixture = create();
+      const page: HTMLElement = fixture.nativeElement;
+      expect(page.querySelector('.fullscreen, .bracket')).toBeNull();
+      const rounds = page.querySelector<HTMLSelectElement>('.match-list select')!;
+      const [previous, next] = page.querySelectorAll<HTMLButtonElement>(
+        '.match-list .navigation button',
+      );
+      const matchLabels = () =>
+        Array.from(page.querySelectorAll('.match-list .match-label'), (label) =>
+          label.textContent?.trim(),
+        );
+      expect(Array.from(rounds.options, (option) => option.text)).toEqual([
+        '1/4 de finale',
+        '1/2 de finale',
+        'Finale',
+      ]);
+      expect(previous.disabled).toBe(true);
+      expect(matchLabels()).toEqual(['Partie 1', 'Partie 2', 'Partie 3', 'Partie 4']);
+      expect(page.querySelectorAll('.match-list app-score-select')).toHaveLength(8);
+      next.click();
+      fixture.detectChanges();
+      expect(rounds.value).toBe('1');
+      expect(matchLabels()).toEqual(['Partie 5', 'Partie 6']);
+      rounds.value = '2';
+      rounds.dispatchEvent(new Event('change'));
+      fixture.detectChanges();
+      expect(matchLabels()).toEqual(['Partie 7']);
+      expect(next.disabled).toBe(true);
+      page.querySelectorAll<HTMLButtonElement>('.step')[1].click();
+      fixture.detectChanges();
+      expect(rounds.value).toBe('0');
+
+      media.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
+      fixture.detectChanges();
+      expect(page.querySelector('.match-list')).toBeNull();
+      expect(page.querySelector('.bracket')).not.toBeNull();
+      expect(page.querySelector('.fullscreen')).not.toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('shows one bracket at a time without explanatory paragraphs or team and place counts', () => {
     const fixture = create();
     const page: HTMLElement = fixture.nativeElement;

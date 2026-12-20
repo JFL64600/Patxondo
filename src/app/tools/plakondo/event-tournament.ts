@@ -17,6 +17,7 @@ import {
   handleCarouselKeydown,
   scheduleCarouselAdvance,
 } from './core/presentation/fullscreen-carousel';
+import { injectMobileLayout } from './core/presentation/mobile-layout';
 import { withEventMatchScores } from './core/tournament/event-teams';
 import { createRoundRobinMatches, rankRoundRobin } from './core/tournament/tournament';
 import { PLAKONDO_TEXT } from './plakondo-text';
@@ -252,24 +253,26 @@ import { ScoreSelect } from './score-select';
             />
           </svg>
         </button>
-        <button
-          type="button"
-          class="icon fullscreen"
-          [attr.aria-label]="text().fullscreen"
-          [title]="text().fullscreen"
-          (click)="start()"
-        >
-          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
-            <path
-              d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          </svg>
-        </button>
+        @if (!mobile()) {
+          <button
+            type="button"
+            class="icon fullscreen"
+            [attr.aria-label]="text().fullscreen"
+            [title]="text().fullscreen"
+            (click)="start()"
+          >
+            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+              <path
+                d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        }
       </div>
       @if (matches().length === 0) {
         <p>{{ text().notEnoughTeams }}</p>
@@ -491,9 +494,6 @@ import { ScoreSelect } from './score-select';
       .navigation select {
         flex: 1;
       }
-      .navigation .fullscreen {
-        margin-inline-start: 0;
-      }
       .matches li {
         background: var(--surface);
         border: 1px solid var(--line);
@@ -505,6 +505,7 @@ import { ScoreSelect } from './score-select';
 })
 export class EventTournament {
   readonly eventId = input.required<string>();
+  protected readonly mobile = injectMobileLayout();
   protected readonly state = inject(EventTeamsStore);
   private readonly language = inject(LanguageService);
   protected readonly text = computed(() => PLAKONDO_TEXT[this.language.language()]);
@@ -546,6 +547,9 @@ export class EventTournament {
   });
 
   constructor() {
+    effect(() => {
+      if (this.presenting() && this.mobile()) this.stop();
+    });
     effect((onCleanup) => {
       if (!this.presenting() || !this.playing() || this.slides().length < 2) return;
       this.slideIndex();
@@ -557,6 +561,7 @@ export class EventTournament {
   }
 
   protected start(): void {
+    if (this.mobile()) return;
     const index = this.slides().indexOf(this.group());
     this.presentationError.set(null);
     this.slideIndex.set(Math.max(index, 0));

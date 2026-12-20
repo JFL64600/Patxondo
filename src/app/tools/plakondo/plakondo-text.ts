@@ -37,6 +37,9 @@ export const PLAKONDO_TEXT: Record<
     nextGroup: string;
     previousBracket: string;
     nextBracket: string;
+    round: string;
+    previousRound: string;
+    nextRound: string;
     fullscreenFallback: string;
     fullscreenExitError: string;
     fullscreen: string;
@@ -109,6 +112,9 @@ export const PLAKONDO_TEXT: Record<
     nextGroup: 'Poule suivante',
     previousBracket: 'Tableau précédent',
     nextBracket: 'Tableau suivant',
+    round: 'Tour',
+    previousRound: 'Tour précédent',
+    nextRound: 'Tour suivant',
     fullscreenFallback:
       'Le plein écran natif est indisponible. La présentation reste affichée dans la page.',
     fullscreenExitError: 'Impossible de quitter le plein écran. Utilisez la touche Échap.',
@@ -189,6 +195,9 @@ export const PLAKONDO_TEXT: Record<
     nextGroup: 'Hurrengo multzoa',
     previousBracket: 'Aurreko koadroa',
     nextBracket: 'Hurrengo koadroa',
+    round: 'Txanda',
+    previousRound: 'Aurreko txanda',
+    nextRound: 'Hurrengo txanda',
     fullscreenFallback: 'Pantaila osoa ez dago erabilgarri. Aurkezpena orrian erakusten da.',
     fullscreenExitError: 'Ezin da pantaila osotik irten. Erabili Esc tekla.',
     fullscreen: 'Pantaila osoa',

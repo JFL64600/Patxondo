@@ -17,6 +17,7 @@ import {
   handleCarouselKeydown,
   scheduleCarouselAdvance,
 } from './core/presentation/fullscreen-carousel';
+import { injectMobileLayout } from './core/presentation/mobile-layout';
 import {
   createFinalBrackets,
   resolveFinalBracketMatches,
@@ -51,6 +52,7 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
       }
       <div
         [class.show]="presenting()"
+        [class.mobile]="mobile()"
         [attr.role]="presenting() ? 'region' : null"
         [attr.aria-roledescription]="presenting() ? 'carousel' : null"
         [attr.aria-label]="presenting() ? text().finals : null"
@@ -132,7 +134,7 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
                 <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
               </svg>
             </button>
-          } @else {
+          } @else if (!mobile()) {
             <button
               type="button"
               class="fullscreen"
@@ -164,59 +166,106 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
             }
           }
         </ng-template>
-        @if (current()) {
+        <ng-template #matchCard let-match>
+          <div class="match-card">
+            @let resolved = resolvedMatches().get(match.number);
+            @let scores = scoresFor(match.number);
+            @for (row of scoreRows; track row.slot) {
+              @let team = resolved?.[row.slot];
+              <div class="slot">
+                <span class="slot-name">
+                  <ng-container
+                    *ngTemplateOutlet="
+                      slot;
+                      context: {
+                        $implicit: team ? { kind: 'team', team } : match[row.slot],
+                      }
+                    "
+                  />
+                </span>
+                @if (presenting()) {
+                  @if (resolved?.score; as saved) {
+                    <strong class="slot-score">{{ saved[row.score] }}</strong>
+                  }
+                } @else if (team && resolved?.first && resolved?.second) {
+                  <app-score-select
+                    [label]="text().matchScore(match.number, team.teamName)"
+                    [score]="scores[row.score]"
+                    [opponent]="scores[row.opponent]"
+                    [disabled]="state.saving()"
+                    (scoreChange)="saveFinalScore(match.number, row.score, $event)"
+                  />
+                }
+              </div>
+            }
+          </div>
+        </ng-template>
+        @if (current(); as bracket) {
           <article>
-            <div class="bracket">
-              @for (column of columns(); track $index) {
-                <section
-                  class="round"
-                  [class.left]="column.side === 'left'"
-                  [class.right]="column.side === 'right'"
-                  [class.final]="column.side === 'final'"
-                >
-                  <h3>{{ text().finalRound(column.matchCount) }}</h3>
-                  <ol>
-                    @for (match of column.matches; track match.number) {
-                      <li>
-                        <small class="match-label">{{ text().finalMatch(match.number) }}</small>
-                        <div class="match-card">
-                          @let resolved = resolvedMatches().get(match.number);
-                          @let scores = scoresFor(match.number);
-                          @for (row of scoreRows; track row.slot) {
-                            @let team = resolved?.[row.slot];
-                            <div class="slot">
-                              <span class="slot-name">
-                                <ng-container
-                                  *ngTemplateOutlet="
-                                    slot;
-                                    context: {
-                                      $implicit: team ? { kind: 'team', team } : match[row.slot],
-                                    }
-                                  "
-                                />
-                              </span>
-                              @if (presenting()) {
-                                @if (resolved?.score; as saved) {
-                                  <strong class="slot-score">{{ saved[row.score] }}</strong>
-                                }
-                              } @else if (team && resolved?.first && resolved?.second) {
-                                <app-score-select
-                                  [label]="text().matchScore(match.number, team.teamName)"
-                                  [score]="scores[row.score]"
-                                  [opponent]="scores[row.opponent]"
-                                  [disabled]="state.saving()"
-                                  (scoreChange)="saveFinalScore(match.number, row.score, $event)"
-                                />
-                              }
-                            </div>
-                          }
-                        </div>
-                      </li>
+            @if (mobile()) {
+              <div class="match-list">
+                <div class="navigation">
+                  <button
+                    type="button"
+                    [disabled]="selectedRound() === 0"
+                    [attr.aria-label]="text().previousRound"
+                    (click)="selectedRound.update((index) => index - 1)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M15 5l-7 7 7 7" />
+                    </svg>
+                  </button>
+                  <select [attr.aria-label]="text().round" (change)="selectRound($event)">
+                    @for (round of bracket.rounds; track $index) {
+                      <option [value]="$index" [selected]="$index === selectedRound()">
+                        {{ text().finalRound(round.length) }}
+                      </option>
                     }
-                  </ol>
-                </section>
-              }
-            </div>
+                  </select>
+                  <button
+                    type="button"
+                    [disabled]="selectedRound() >= bracket.rounds.length - 1"
+                    [attr.aria-label]="text().nextRound"
+                    (click)="selectedRound.update((index) => index + 1)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M9 5l7 7-7 7" />
+                    </svg>
+                  </button>
+                </div>
+                <ol>
+                  @for (match of bracket.rounds[selectedRound()]; track match.number) {
+                    <li>
+                      <small class="match-label">{{ text().finalMatch(match.number) }}</small>
+                      <ng-container *ngTemplateOutlet="matchCard; context: { $implicit: match }" />
+                    </li>
+                  }
+                </ol>
+              </div>
+            } @else {
+              <div class="bracket">
+                @for (column of columns(); track $index) {
+                  <section
+                    class="round"
+                    [class.left]="column.side === 'left'"
+                    [class.right]="column.side === 'right'"
+                    [class.final]="column.side === 'final'"
+                  >
+                    <h3>{{ text().finalRound(column.matchCount) }}</h3>
+                    <ol>
+                      @for (match of column.matches; track match.number) {
+                        <li>
+                          <small class="match-label">{{ text().finalMatch(match.number) }}</small>
+                          <ng-container
+                            *ngTemplateOutlet="matchCard; context: { $implicit: match }"
+                          />
+                        </li>
+                      }
+                    </ol>
+                  </section>
+                }
+              </div>
+            }
           </article>
         }
       </div>
@@ -241,6 +290,15 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
       flex-wrap: wrap;
       align-items: center;
       gap: 0.5rem;
+    }
+    .mobile .navigation {
+      display: grid;
+      grid-template-columns: 3rem minmax(0, 1fr) 3rem;
+    }
+    .mobile .navigation select {
+      min-width: 0;
+      width: 100%;
+      height: 3rem;
     }
     button,
     select {
@@ -327,6 +385,14 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
       overflow-x: auto;
       padding-bottom: 1rem;
     }
+    .match-list {
+      display: grid;
+      gap: 1.25rem;
+      margin-top: 1rem;
+    }
+    .match-list ol {
+      gap: 0.75rem;
+    }
     .round {
       flex: 1 0 6rem;
       display: flex;
@@ -384,6 +450,7 @@ type ScorePair = { scoreA: number | null; scoreB: number | null };
 export class EventFinals {
   readonly eventId = input.required<string>();
   readonly active = input(true);
+  protected readonly mobile = injectMobileLayout();
   protected readonly state = inject(EventTeamsStore);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly language = inject(LanguageService);
@@ -402,6 +469,20 @@ export class EventFinals {
         : 0,
   });
   protected readonly current = computed(() => this.result().brackets[this.selected()] ?? null);
+  protected readonly selectedRound = linkedSignal<
+    { event: string; bracket: number; count: number },
+    number
+  >({
+    source: () => ({
+      event: this.eventId(),
+      bracket: this.selected(),
+      count: this.current()?.rounds.length ?? 0,
+    }),
+    computation: (source, previous) =>
+      previous?.source.event === source.event && previous.source.bracket === source.bracket
+        ? Math.min(previous.value, Math.max(0, source.count - 1))
+        : 0,
+  });
   protected readonly resolvedMatches = computed(() => {
     const bracket = this.current();
     return bracket
@@ -459,7 +540,7 @@ export class EventFinals {
       });
     });
     effect(() => {
-      if ((!this.active() || !this.current()) && this.presenting()) this.stop();
+      if (this.presenting() && (this.mobile() || !this.active() || !this.current())) this.stop();
     });
     effect((onCleanup) => {
       if (!this.presenting() || !this.playing() || this.result().brackets.length < 2) return;
@@ -473,6 +554,10 @@ export class EventFinals {
 
   protected selectBracket(event: Event): void {
     this.selected.set(Number((event.target as HTMLSelectElement).value));
+  }
+
+  protected selectRound(event: Event): void {
+    this.selectedRound.set(Number((event.target as HTMLSelectElement).value));
   }
 
   protected scoresFor(matchNumber: number): ScorePair {
@@ -533,7 +618,7 @@ export class EventFinals {
   }
 
   protected start(): void {
-    if (!this.active() || !this.current()) return;
+    if (this.mobile() || !this.active() || !this.current()) return;
     this.presentationError.set(null);
     this.playing.set(true);
     this.presenting.set(true);
