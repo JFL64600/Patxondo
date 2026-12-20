@@ -1,9 +1,13 @@
 import { computed, inject, Injectable, signal, untracked } from '@angular/core';
 import {
+  addEventTeam,
+  canAddEventTeam,
   canRecordMatchScore,
+  canRemoveEventTeam,
   createEmptyTeams,
   createEventGroups,
   isGroupFull,
+  removeEventTeam,
   type EventMatchScore,
   type EventTeam,
   type EventTeamSetup,
@@ -53,15 +57,18 @@ export class EventTeamsStore {
         (this.serverSetup()?.revision ?? 0) !== this.baseRevision()),
   );
   readonly canReload = computed(() => (this.serverSetup()?.revision ?? 0) !== this.baseRevision());
-  readonly groups = computed(() => {
-    const event = this.event();
-    return event
+  readonly groups = computed(() =>
+    this.event()
       ? createEventGroups(
           this.teams().map((team) => ({ ...team, name: team.name.trim() })),
-          event.teamCount,
+          this.teams().length,
         )
-      : [];
-  });
+      : [],
+  );
+  readonly canAddTeam = computed(() => !this.finalBrackets() && canAddEventTeam(this.teams()));
+  readonly canRemoveTeam = computed(
+    () => !this.finalBrackets() && canRemoveEventTeam(this.teams()),
+  );
 
   connect(event: TournamentEvent): () => void {
     const generation = ++this.generation;
@@ -130,6 +137,22 @@ export class EventTeamsStore {
         return false;
     }
     this.updateTeam(index, (team) => ({ ...team, group }));
+    return true;
+  }
+
+  addTeam(): boolean {
+    if (!this.canAddTeam()) return false;
+    this.teams.update(addEventTeam);
+    this.scheduleSave();
+    return true;
+  }
+
+  removeTeam(index: number): boolean {
+    if (!this.canRemoveTeam() || index < 0 || index >= this.teams().length) return false;
+    const next = removeEventTeam(this.teams(), this.scores(), index);
+    this.teams.set(next.teams);
+    this.matchScores.set(next.scores);
+    this.scheduleSave();
     return true;
   }
 

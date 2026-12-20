@@ -1,13 +1,16 @@
 import {
+  afterNextRender,
   Component,
   computed,
   effect,
   ElementRef,
   HostListener,
   inject,
+  Injector,
   input,
   signal,
   untracked,
+  viewChild,
   viewChildren,
 } from '@angular/core';
 import { LanguageService } from '../../core/preferences/language.service';
@@ -16,11 +19,12 @@ import type { TournamentEvent } from './core/data/tournament-events.repository';
 import { isGroupFull, TEAM_NAME_MAX_LENGTH } from './core/tournament/event-teams';
 import { EventTournament } from './event-tournament';
 import { EventFinals } from './event-finals';
+import { NumberPad } from './number-pad';
 import { PLAKONDO_TEXT } from './plakondo-text';
 
 @Component({
   selector: 'app-event-teams',
-  imports: [EventTournament, EventFinals],
+  imports: [EventTournament, EventFinals, NumberPad],
   providers: [EventTeamsStore],
   template: `
     @if (state.loaded()) {
@@ -62,8 +66,37 @@ import { PLAKONDO_TEXT } from './plakondo-text';
           [hidden]="activeTab() !== 'teamList'"
         >
           <div class="team-list">
+            @if (!state.finalBrackets()) {
+              <div class="add-team-row">
+                <button
+                  #addTeamButton
+                  type="button"
+                  class="add-team"
+                  [attr.aria-label]="text().addTeam"
+                  [title]="text().addTeam"
+                  [disabled]="!state.canAddTeam()"
+                  (click)="addTeam()"
+                >
+                  +
+                </button>
+              </div>
+            }
             @for (team of state.teams(); track $index; let index = $index) {
               <div class="team-row">
+                @if (!state.finalBrackets()) {
+                  <button
+                    type="button"
+                    class="remove-team"
+                    [attr.aria-label]="
+                      text().removeTeam(team.name.trim() || text().teamName(index + 1))
+                    "
+                    [title]="text().removeTeam(team.name.trim() || text().teamName(index + 1))"
+                    [disabled]="!state.canRemoveTeam()"
+                    (click)="removeTeam(index)"
+                  >
+                    −
+                  </button>
+                }
                 <label class="visually-hidden" [for]="'team-' + index">
                   {{ text().teamName(index + 1) }}
                 </label>
@@ -76,29 +109,20 @@ import { PLAKONDO_TEXT } from './plakondo-text';
                   (input)="setName(index, $event)"
                   (blur)="flush()"
                 />
-                <select
-                  [attr.aria-label]="text().teamName(index + 1) + ' — ' + text().groups"
+                <app-number-pad
+                  class="group-pad"
+                  [label]="
+                    text().teamGroup(team.name.trim() || text().teamName(index + 1), team.group)
+                  "
+                  [value]="team.group"
+                  [options]="groupNumbers()"
+                  [disabledOptions]="fullGroups()"
                   [disabled]="!team.name.trim() || state.finalBrackets() !== null"
-                  (change)="setGroup(index, $event)"
-                >
-                  <option
-                    value=""
-                    [attr.aria-label]="text().unassigned"
-                    [selected]="team.group === null"
-                  >
-                    —
-                  </option>
-                  @for (group of state.groups(); track group.number) {
-                    <option
-                      [value]="group.number"
-                      [attr.aria-label]="text().group(group.number)"
-                      [selected]="team.group === group.number"
-                      [disabled]="group.number !== team.group && isFull(group.slots)"
-                    >
-                      {{ group.number }}
-                    </option>
-                  }
-                </select>
+                  [optionLabel]="text().group"
+                  [clearLabel]="text().unassigned"
+                  [cancelLabel]="text().cancel"
+                  (valueChange)="setGroup(index, $event)"
+                />
               </div>
             }
           </div>
@@ -208,11 +232,31 @@ import { PLAKONDO_TEXT } from './plakondo-text';
         grid-template-columns: repeat(4, minmax(0, 1fr));
       }
     }
-    .team-row {
+    .team-row,
+    .add-team-row {
+      position: relative;
       display: grid;
       grid-template-columns: minmax(0, 1fr) 3.75rem;
       gap: 0.5rem;
       align-items: stretch;
+    }
+    .add-team-row + .team-row {
+      grid-column-start: 1;
+    }
+    .remove-team {
+      position: absolute;
+      grid-column: 1 / 2;
+      top: -0.55rem;
+      right: -0.35rem;
+      z-index: 1;
+      display: grid;
+      place-items: center;
+      width: 1.4rem;
+      height: 1.4rem;
+      padding: 0;
+      border-radius: 50%;
+      font-weight: 700;
+      line-height: 1;
     }
     .visually-hidden {
       position: absolute;
@@ -226,7 +270,6 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       border: 0;
     }
     input,
-    select,
     button {
       font: inherit;
       padding: 0.6rem;
@@ -236,12 +279,18 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       color: inherit;
     }
     .team-row input,
-    .team-row select {
+    .add-team {
       min-width: 0;
-      min-height: 2.75rem;
+      block-size: 2.75rem;
     }
-    .team-row select {
-      padding-inline: 0.5rem;
+    .add-team {
+      border-style: dashed;
+      font-weight: 700;
+    }
+    .group-pad {
+      --number-pad-trigger-width: 100%;
+      --number-pad-trigger-height: 2.75rem;
+      --number-pad-columns: 4;
     }
     button {
       cursor: pointer;
@@ -307,12 +356,21 @@ export class EventTeams {
   private readonly language = inject(LanguageService);
   protected readonly text = computed(() => PLAKONDO_TEXT[this.language.language()]);
   protected readonly teamNameMaxLength = TEAM_NAME_MAX_LENGTH;
-  protected readonly isFull = isGroupFull;
+  protected readonly groupNumbers = computed(() => this.state.groups().map(({ number }) => number));
+  protected readonly fullGroups = computed(() =>
+    this.state
+      .groups()
+      .filter(({ slots }) => isGroupFull(slots))
+      .map(({ number }) => number),
+  );
   protected readonly tabs = ['teamList', 'groups', 'tournament', 'finals'] as const;
   protected readonly activeTab = signal<(typeof this.tabs)[number]>('teamList');
   protected readonly blockedTeamEdit = signal(false);
   private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabButton');
-  protected readonly eventKey = computed(() => `${this.event().id}:${this.event().teamCount}`);
+  private readonly addTeamButton = viewChild<ElementRef<HTMLButtonElement>>('addTeamButton');
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+  protected readonly eventKey = computed(() => this.event().id);
 
   constructor() {
     effect((onCleanup) => {
@@ -331,13 +389,34 @@ export class EventTeams {
     if (!changed) input.value = this.state.teams()[index].name;
   }
 
-  protected setGroup(index: number, event: Event): void {
-    const select = event.target as HTMLSelectElement;
-    const changed = this.state.setGroup(index, select.value ? Number(select.value) : null);
+  protected setGroup(index: number, group: number | null): void {
+    const changed = this.state.setGroup(index, group);
     this.blockedTeamEdit.set(
       !changed && (this.state.finalBrackets() !== null || this.state.hasScores(index)),
     );
-    if (!changed) select.value = String(this.state.teams()[index].group ?? '');
+  }
+
+  protected addTeam(): void {
+    if (!this.state.addTeam()) return;
+    this.blockedTeamEdit.set(false);
+    this.focusTeam(this.state.teams().length - 1);
+  }
+
+  protected removeTeam(index: number): void {
+    if (!this.state.removeTeam(index)) return;
+    this.blockedTeamEdit.set(false);
+    this.focusTeam(Math.min(index, this.state.teams().length - 1));
+  }
+
+  private focusTeam(index: number): void {
+    afterNextRender(
+      () =>
+        (
+          this.host.nativeElement.querySelector<HTMLInputElement>(`#team-${index}`) ??
+          this.addTeamButton()?.nativeElement
+        )?.focus(),
+      { injector: this.injector },
+    );
   }
 
   protected onTabKeydown(event: KeyboardEvent): void {

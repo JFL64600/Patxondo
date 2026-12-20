@@ -20,7 +20,10 @@ export const PLAKONDO_TEXT: Record<
     setupTabs: string;
     teamList: string;
     teamName: (number: number) => string;
+    addTeam: string;
+    removeTeam: (name: string) => string;
     group: (number: number) => string;
+    teamGroup: (team: string, group: number | null) => string;
     unassigned: string;
     groups: string;
     tournament: string;
@@ -88,7 +91,10 @@ export const PLAKONDO_TEXT: Record<
     setupTabs: 'Sections de l’événement',
     teamList: 'Équipes',
     teamName: (number) => `Équipe ${number}`,
+    addTeam: 'Ajouter une équipe',
+    removeTeam: (name) => `Supprimer ${name}`,
     group: (number) => `Poule ${number}`,
+    teamGroup: (team, group) => `${team} — ${group === null ? 'Non affectée' : `Poule ${group}`}`,
     unassigned: 'Non affectée',
     groups: 'Poules',
     tournament: 'Déroulé',
@@ -171,7 +177,11 @@ export const PLAKONDO_TEXT: Record<
     setupTabs: 'Ekitaldiaren atalak',
     teamList: 'Taldeak',
     teamName: (number) => `${number}. taldea`,
+    addTeam: 'Gehitu talde bat',
+    removeTeam: (name) => `Ezabatu ${name}`,
     group: (number) => `${number}. multzoa`,
+    teamGroup: (team, group) =>
+      `${team} — ${group === null ? 'Esleitu gabe' : `${group}. multzoa`}`,
     unassigned: 'Esleitu gabe',
     groups: 'Multzoak',
     tournament: 'Txapelketa',

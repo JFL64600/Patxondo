@@ -53,10 +53,22 @@ describe('event team setup', () => {
   }
 
   function assign(fixture: ReturnType<typeof create>, index: number, group: string) {
-    const select = fixture.nativeElement.querySelectorAll('select')[index] as HTMLSelectElement;
-    select.value = group;
-    select.dispatchEvent(new Event('change'));
+    const pad = openGroupPad(fixture, index);
+    const choice = group
+      ? [...pad.querySelectorAll<HTMLButtonElement>('.key')].find(
+          (button) => button.textContent?.trim() === group,
+        )
+      : pad.querySelector<HTMLButtonElement>('.clear');
+    choice!.click();
     fixture.detectChanges();
+  }
+
+  function openGroupPad(fixture: ReturnType<typeof create>, index: number): HTMLElement {
+    const page: HTMLElement = fixture.nativeElement;
+    const pad = page.querySelectorAll<HTMLElement>('.group-pad')[index];
+    pad.querySelector<HTMLButtonElement>('.trigger')!.click();
+    fixture.detectChanges();
+    return pad;
   }
 
   it('displays six teams and eight places and automatically saves manual assignments', async () => {
@@ -105,6 +117,54 @@ describe('event team setup', () => {
       [],
     );
     expect(fixture.nativeElement.textContent).not.toContain('Modifications non enregistrées');
+    fixture.destroy();
+  });
+
+  it('adds and removes teams, creating and dropping pools as needed', async () => {
+    const fixture = create();
+    vi.useFakeTimers();
+    const page: HTMLElement = fixture.nativeElement;
+    const addButton = page.querySelector<HTMLButtonElement>('.add-team');
+    expect(addButton?.getAttribute('aria-label')).toBe('Ajouter une équipe');
+    expect(addButton?.parentElement?.nextElementSibling).toBe(page.querySelector('.team-row'));
+    ['A', 'B', 'C', 'D', 'E', 'F'].forEach((name, index) => nameTeam(fixture, index, name));
+    [0, 1, 2, 3].forEach((index) => assign(fixture, index, '1'));
+    assign(fixture, 4, '2');
+    assign(fixture, 5, '2');
+
+    addButton?.click();
+    addButton?.click();
+    addButton?.click();
+    fixture.detectChanges();
+    expect(page.querySelectorAll('.team-row')).toHaveLength(9);
+    expect(page.querySelectorAll('.group')).toHaveLength(3);
+
+    const remove = (index: number) => {
+      page.querySelectorAll<HTMLButtonElement>('.remove-team')[index].click();
+      fixture.detectChanges();
+    };
+    remove(8);
+    remove(7);
+    remove(6);
+    remove(0);
+    expect(page.querySelectorAll('.group')).toHaveLength(2);
+    remove(0);
+    expect(page.querySelectorAll('.team-row')).toHaveLength(4);
+    expect(page.querySelectorAll('.group')).toHaveLength(1);
+    expect(page.querySelectorAll('.remove-team')[0].getAttribute('aria-label')).toBe('Supprimer C');
+
+    await vi.advanceTimersByTimeAsync(600);
+    expect(repository.saveSetup).toHaveBeenLastCalledWith(
+      event,
+      [
+        { name: 'C', group: 1 },
+        { name: 'D', group: 1 },
+        { name: 'E', group: null },
+        { name: 'F', group: null },
+      ],
+      expect.any(Number),
+      [],
+    );
     fixture.destroy();
   });
 
@@ -327,11 +387,13 @@ describe('event team setup', () => {
       'Effacez les scores',
     );
     expect(page.querySelector<HTMLInputElement>('#team-0')?.value).toBe('A');
-    expect(page.querySelector<HTMLSelectElement>('.team-row select')?.value).toBe('1');
+    expect(page.querySelector('.group-pad .trigger')?.textContent?.trim()).toBe('1');
     playTab.click();
     fixture.detectChanges();
     enter(scoreA, '');
     enter(scoreB, '');
+    page.querySelector<HTMLButtonElement>('#event-tab-teamList')?.click();
+    fixture.detectChanges();
     assign(fixture, 0, '2');
     expect(await fixture.componentInstance.flush()).toBe(true);
     expect(repository.saveSetup).toHaveBeenLastCalledWith(
@@ -360,7 +422,7 @@ describe('event team setup', () => {
     expect(teamsTab.getAttribute('aria-selected')).toBe('true');
   });
 
-  it('restores a group selection and displays compact choices with accessible labels', () => {
+  it('shows the saved group and lets users cancel or clear the assignment', () => {
     const fixture = create();
     emitSetup({
       revision: 1,
@@ -371,23 +433,32 @@ describe('event team setup', () => {
     });
     fixture.detectChanges();
 
-    const select = fixture.nativeElement.querySelector('select') as HTMLSelectElement;
-    expect(select.value).toBe('2');
-    expect(Array.from(select.options, (option) => option.text)).toEqual(['—', '1', '2']);
-    expect(Array.from(select.options, (option) => option.getAttribute('aria-label'))).toEqual([
-      'Non affectée',
-      'Poule 1',
-      'Poule 2',
-    ]);
+    const pad = openGroupPad(fixture, 0);
+    const trigger = pad.querySelector<HTMLButtonElement>('.trigger')!;
+    expect(trigger.textContent?.trim()).toBe('2');
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    expect(
+      Array.from(pad.querySelectorAll('.key'), (key) => key.getAttribute('aria-label')),
+    ).toEqual(['Poule 1', 'Poule 2']);
+    expect(pad.querySelector('.key[aria-pressed="true"]')?.textContent?.trim()).toBe('2');
+
+    pad.querySelector<HTMLButtonElement>('.cancel')!.click();
+    fixture.detectChanges();
+    expect(trigger.textContent?.trim()).toBe('2');
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    assign(fixture, 0, '');
+    expect(trigger.textContent?.trim()).toBe('—');
+    expect(trigger.getAttribute('aria-label')).toBe('A — Non affectée');
   });
 
   it('prevents assigning a fifth team to a full group', () => {
     const fixture = create();
     for (let index = 0; index < 5; index++) nameTeam(fixture, index, `T${index}`);
     for (let index = 0; index < 4; index++) assign(fixture, index, '1');
-    const fifth = fixture.nativeElement.querySelectorAll('select')[4] as HTMLSelectElement;
-    expect(fifth.querySelector<HTMLOptionElement>('option[value="1"]')?.disabled).toBe(true);
-    assign(fixture, 4, '1');
+    const fifth = openGroupPad(fixture, 4);
+    expect(fifth.querySelector<HTMLButtonElement>('[aria-label="Poule 1"]')?.disabled).toBe(true);
+    expect(fifth.querySelector<HTMLButtonElement>('[aria-label="Poule 2"]')?.disabled).toBe(false);
+    fifth.querySelector<HTMLButtonElement>('[aria-label="Poule 1"]')!.click();
     expect(fixture.nativeElement.querySelectorAll('.group')[0].textContent).not.toContain('T4');
   });
 

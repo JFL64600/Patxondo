@@ -56,7 +56,16 @@ service cloud.firestore {
             !existsAfter(namePath(resource.data.name))
           )
         );
-      allow update: if false;
+      allow update: if
+        request.resource.data.keys().hasAll(['name', 'teamCount']) &&
+        request.resource.data.keys().hasOnly(['name', 'teamCount']) &&
+        request.resource.data.name == resource.data.name &&
+        request.resource.data.teamCount is int &&
+        request.resource.data.teamCount > 0 &&
+        request.resource.data.teamCount <= 64 &&
+        exists(setupPath(eventId)) &&
+        getAfter(setupPath(eventId)).data.revision == get(setupPath(eventId)).data.revision + 1 &&
+        getAfter(setupPath(eventId)).data.teams.size() == request.resource.data.teamCount;
 
       match /setup/current {
         function validSetup() {

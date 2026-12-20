@@ -124,7 +124,7 @@ export class FirebaseTournamentEventsRepository implements TournamentEventsRepos
       (snapshot) => {
         let setup: EventTeamSetup | null;
         try {
-          setup = snapshot.exists() ? mapEventSetup(snapshot.data(), event.teamCount) : null;
+          setup = snapshot.exists() ? mapEventSetup(snapshot.data()) : null;
         } catch (error) {
           onError(error);
           return;
@@ -143,7 +143,7 @@ export class FirebaseTournamentEventsRepository implements TournamentEventsRepos
     finalBrackets?: readonly FinalBracket[],
     finalScores?: readonly FinalBracketScore[],
   ): Promise<number> {
-    validateEventTeams(teams, event.teamCount);
+    validateEventTeams(teams, teams.length);
     validateEventScores(teams, scores);
     if (finalBrackets) validateFinalBracketScores(finalBrackets, finalScores ?? []);
     else if (finalScores?.length) throw new RangeError('Final scores require a saved bracket.');
@@ -159,14 +159,16 @@ export class FirebaseTournamentEventsRepository implements TournamentEventsRepos
       const eventSnapshot = await transaction.get(eventRef);
       if (!eventSnapshot.exists()) throw new Error('The event no longer exists.');
       const currentEvent = mapTournamentEvent(eventSnapshot.id, eventSnapshot.data());
-      if (currentEvent.teamCount !== event.teamCount) throw new EventSetupConflictError();
 
       const snapshot = await transaction.get(setupRef);
-      const current = snapshot.exists() ? mapEventSetup(snapshot.data(), event.teamCount) : null;
+      const current = snapshot.exists() ? mapEventSetup(snapshot.data()) : null;
       if ((current?.revision ?? 0) !== revision) throw new EventSetupConflictError();
       const nextRevision = revision + 1;
       const savedBrackets = finalBrackets ?? current?.finalBrackets;
       const savedFinalScores = finalScores ?? current?.finalScores;
+      if (currentEvent.teamCount !== teams.length) {
+        transaction.set(eventRef, { name: currentEvent.name, teamCount: teams.length });
+      }
       transaction.set(setupRef, {
         revision: nextRevision,
         teams: [...teams],
@@ -211,7 +213,7 @@ function mapTournamentEvent(id: string, data: DocumentData): TournamentEvent {
   return { id, name: data['name'], teamCount: data['teamCount'] };
 }
 
-function mapEventSetup(data: DocumentData, teamCount: number): EventTeamSetup {
+function mapEventSetup(data: DocumentData): EventTeamSetup {
   if (
     typeof data['revision'] !== 'number' ||
     !Number.isSafeInteger(data['revision']) ||
@@ -233,7 +235,7 @@ function mapEventSetup(data: DocumentData, teamCount: number): EventTeamSetup {
     }
     return { name: team.name, group: team.group };
   });
-  validateEventTeams(teams, teamCount);
+  validateEventTeams(teams, teams.length);
   const scores: unknown = data['scores'];
   if (scores !== undefined && (!Array.isArray(scores) || !scores.every(isEventMatchScore))) {
     throw new Error('The event setup has invalid match scores.');

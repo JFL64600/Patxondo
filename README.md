@@ -62,7 +62,13 @@ the name to be reused.
 On the event detail, the workspace expands to 100 rem on wide screens, with tabs above the content
 panel. The **Équipes** and **Poules** tabs both adapt from one column on mobile to two, three or
 four columns depending on the available workspace width. The **Équipes** tab lets users enter names
-and assign teams manually; the assignment menu shows the group number or a dash for an unassigned team.
+and assign teams manually with a number pad. The button shows the group number, or a dash for an
+unassigned team. Full groups cannot be selected by another team.
+The **+** button above the list adds an empty team place (up to 64), creating a new group
+when needed. The **−** button at the top right of each team name removes the team (at least two remain),
+cancels its scores and, if a group is no longer needed, unassigns the teams of the last group and
+cancels their scores. Adding and removing teams is locked once the final brackets are saved; the
+event's `teamCount` is updated in the same transaction as the setup.
 New events accept between 1 and 64 teams. Existing events remain readable if they exceed this
 limit. The **Poules** tab shows `ceil(teamCount / 4)` groups with four places each; unfilled places
 are left blank. The **Déroulé** tab shows one group at a time, with the matches between its assigned

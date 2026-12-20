@@ -1,8 +1,9 @@
 import { evaluateMatchScore, GROUP_SIZE, isScoreInRange, type Match } from './tournament';
-import { isValidTeamCount } from './event-validation';
+import { isValidTeamCount, MAX_TEAM_COUNT } from './event-validation';
 import type { FinalBracket, FinalBracketScore } from './final-brackets';
 
 export const TEAM_NAME_MAX_LENGTH = 80;
+export const MIN_REMAINING_TEAM_COUNT = 2;
 
 export interface EventTeam {
   readonly name: string;
@@ -98,6 +99,52 @@ export function createEmptyTeams(teamCount: number): readonly EventTeam[] {
     throw new RangeError('The team count must be a positive integer.');
   }
   return Array.from({ length: teamCount }, () => ({ name: '', group: null }));
+}
+
+export function canAddEventTeam(teams: readonly EventTeam[]): boolean {
+  return teams.length < MAX_TEAM_COUNT;
+}
+
+export function canRemoveEventTeam(teams: readonly EventTeam[]): boolean {
+  return teams.length > MIN_REMAINING_TEAM_COUNT;
+}
+
+export function addEventTeam(teams: readonly EventTeam[]): readonly EventTeam[] {
+  if (!canAddEventTeam(teams)) throw new RangeError('An event cannot contain more than 64 teams.');
+  return [...teams, { name: '', group: null }];
+}
+
+/**
+ * Removes a team, unassigns teams whose group no longer exists, drops every score involving
+ * a removed or unassigned team and renumbers the remaining score indices.
+ */
+export function removeEventTeam(
+  teams: readonly EventTeam[],
+  scores: readonly EventMatchScore[],
+  index: number,
+): { readonly teams: readonly EventTeam[]; readonly scores: readonly EventMatchScore[] } {
+  if (!Number.isSafeInteger(index) || index < 0 || index >= teams.length) {
+    throw new RangeError('The team to remove does not exist.');
+  }
+  if (!canRemoveEventTeam(teams)) {
+    throw new RangeError('An event must keep at least two teams.');
+  }
+  const groupCount = Math.ceil((teams.length - 1) / GROUP_SIZE);
+  const unassigned = new Set<number>([index]);
+  teams.forEach((team, current) => {
+    if (team.group !== null && team.group > groupCount) unassigned.add(current);
+  });
+  const shift = (current: number) => (current > index ? current - 1 : current);
+  return {
+    teams: teams
+      .filter((_, current) => current !== index)
+      .map((team) =>
+        team.group !== null && team.group > groupCount ? { ...team, group: null } : team,
+      ),
+    scores: scores
+      .filter(({ first, second }) => !unassigned.has(first) && !unassigned.has(second))
+      .map((score) => ({ ...score, first: shift(score.first), second: shift(score.second) })),
+  };
 }
 
 export function validateEventTeams(teams: readonly EventTeam[], teamCount: number): void {

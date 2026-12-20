@@ -127,6 +127,19 @@ describe('Firestore team setup repository', () => {
     expect(await repository.saveSetup(event, teams, 1)).toBe(2);
   });
 
+  it('updates the event team count in the same transaction when teams are added', async () => {
+    const repository = TestBed.inject(FirebaseTournamentEventsRepository);
+    const added = [...teams, { name: '', group: null }];
+    expect(await repository.saveSetup(event, added, 0)).toBe(1);
+    expect(fake.documents.get('events/event-1')).toEqual({ name: 'Tournoi', teamCount: 3 });
+    expect(fake.documents.get(setupPath)).toEqual({ revision: 1, teams: added });
+    expect(fake.writes).toEqual(['events/event-1', setupPath]);
+
+    fake.writes.length = 0;
+    expect(await repository.saveSetup(event, added, 1)).toBe(2);
+    expect(fake.writes).toEqual([setupPath]);
+  });
+
   it('rejects invalid stored assignments and deletes setup with its event', async () => {
     const repository = TestBed.inject(FirebaseTournamentEventsRepository);
     const onError = vi.fn();
