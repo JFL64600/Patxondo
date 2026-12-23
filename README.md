@@ -47,6 +47,10 @@ indexes to that project only, never to Plakondo:
 firebase deploy --only firestore --project karaokondo --config firebase.karaokondo.json
 ```
 
+To keep each document under Firestore's 1 MiB limit, the rules and the repository cap an event at
+3,000 clips, 200 participants and 2,000 history entries (`MAX_CLIPS`, `MAX_PARTICIPANTS` and
+`MAX_HISTORY` in `karaoke-events.repository.ts`); change both together.
+
 Each event is stored at `events/{id}` in the dedicated Karaokondo project, with a UUID v4
 as its Firestore document ID and in its URL. The event, including its catalogue and history,
 fits in a single Firestore document (maximum 1 MiB); deletion is atomic and never touches
@@ -192,6 +196,11 @@ To enable deployment, configure **Settings → Pages → Build and deployment �
 GitHub Pages sites are publicly accessible. GitHub Free requires the repository to be public;
 a private repository requires an eligible paid plan. Firebase web configuration is part of the
 client build.
+
+GitHub Pages cannot send security headers, so `src/index.html` declares a Content-Security-Policy
+in a `<meta>` tag. It only allows scripts from the site itself, which is why the production build
+disables critical CSS inlining (it would add an inline script). Add any new external origin, such as
+another Firebase service, to its `connect-src` directive.
 
 To reproduce the Pages build locally:
 

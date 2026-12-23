@@ -1,8 +1,6 @@
-import { DOCUMENT } from '@angular/common';
 import {
   Component,
   computed,
-  DestroyRef,
   effect,
   ElementRef,
   inject,
@@ -12,11 +10,7 @@ import {
 } from '@angular/core';
 import { LanguageService } from '../../core/preferences/language.service';
 import { EventTeamsStore } from './core/data/event-teams.store';
-import {
-  createCarouselFullscreen,
-  handleCarouselKeydown,
-  scheduleCarouselAdvance,
-} from './core/presentation/fullscreen-carousel';
+import { createPresentation } from './core/presentation/fullscreen-carousel';
 import { injectMobileLayout } from './core/presentation/mobile-layout';
 import {
   createFinalBrackets,
@@ -35,34 +29,34 @@ import { PLAKONDO_TEXT } from './plakondo-text';
   imports: [FinalBracketTable, FinalMatch, FinalRounds],
   styleUrl: './finals-navigation.css',
   host: {
-    '[class.presenting]': 'presenting()',
+    '[class.presenting]': 'presentation.presenting()',
     tabindex: '-1',
-    '(document:fullscreenchange)': 'fullscreen.sync()',
-    '(document:keydown)': 'onKeydown($event)',
+    '(document:fullscreenchange)': 'presentation.syncFullscreen()',
+    '(document:keydown)': 'presentation.onKeydown($event)',
   },
   template: `
     @let finals = result();
-    @if (presentationError(); as error) {
+    @if (presentation.error(); as error) {
       <p role="alert">{{ error }}</p>
     }
     @if (finals.status !== 'ready') {
       <p role="status">{{ text().finalsWaiting[finals.status] }}</p>
     } @else {
-      @if (!presenting() && scoreError()) {
+      @if (!presentation.presenting() && scoreError()) {
         <p role="alert">{{ text().invalidMatchScore }}</p>
       }
       <div
-        [class.show]="presenting()"
+        [class.show]="presentation.presenting()"
         [class.mobile]="mobile()"
-        [attr.role]="presenting() ? 'region' : null"
-        [attr.aria-roledescription]="presenting() ? 'carousel' : null"
-        [attr.aria-label]="presenting() ? text().finals : null"
+        [attr.role]="presentation.presenting() ? 'region' : null"
+        [attr.aria-roledescription]="presentation.presenting() ? 'carousel' : null"
+        [attr.aria-label]="presentation.presenting() ? text().finals : null"
       >
-        <div class="navigation" [class.show-bar]="presenting()">
+        <div class="navigation" [class.show-bar]="presentation.presenting()">
           <button
             type="button"
             class="step"
-            [disabled]="presenting() ? finals.brackets.length < 2 : selected() === 0"
+            [disabled]="presentation.presenting() ? finals.brackets.length < 2 : selected() === 0"
             [attr.aria-label]="text().previousBracket"
             [title]="text().previousBracket"
             (click)="step(-1)"
@@ -71,17 +65,17 @@ import { PLAKONDO_TEXT } from './plakondo-text';
               <path d="M15 5l-7 7 7 7" />
             </svg>
           </button>
-          @if (presenting()) {
+          @if (presentation.presenting()) {
             <button
               type="button"
               class="play"
-              [attr.aria-pressed]="!playing()"
-              [attr.aria-label]="playing() ? text().pause : text().play"
-              [title]="playing() ? text().pause : text().play"
-              (click)="playing.set(!playing())"
+              [attr.aria-pressed]="!presentation.playing()"
+              [attr.aria-label]="presentation.playing() ? text().pause : text().play"
+              [title]="presentation.playing() ? text().pause : text().play"
+              (click)="presentation.togglePlayback()"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
-                @if (playing()) {
+                @if (presentation.playing()) {
                   <path d="M8 5v14M16 5v14" />
                 } @else {
                   <path d="m8 5 12 7-12 7z" fill="currentColor" stroke="none" />
@@ -101,7 +95,9 @@ import { PLAKONDO_TEXT } from './plakondo-text';
             type="button"
             class="step"
             [disabled]="
-              presenting() ? finals.brackets.length < 2 : selected() === finals.brackets.length - 1
+              presentation.presenting()
+                ? finals.brackets.length < 2
+                : selected() === finals.brackets.length - 1
             "
             [attr.aria-label]="text().nextBracket"
             [title]="text().nextBracket"
@@ -111,7 +107,7 @@ import { PLAKONDO_TEXT } from './plakondo-text';
               <path d="M9 5l7 7-7 7" />
             </svg>
           </button>
-          @if (presenting()) {
+          @if (presentation.presenting()) {
             <div class="dots">
               @for (bracket of finals.brackets; track $index; let index = $index) {
                 <button
@@ -129,7 +125,7 @@ import { PLAKONDO_TEXT } from './plakondo-text';
               class="close"
               [attr.aria-label]="text().exitFullscreen"
               [title]="text().exitFullscreen"
-              (click)="stop()"
+              (click)="presentation.stop()"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
@@ -155,7 +151,7 @@ import { PLAKONDO_TEXT } from './plakondo-text';
             [match]="match"
             [resolved]="resolvedMatches().get(match.number)"
             [scores]="scoresFor(match.number)"
-            [presenting]="presenting()"
+            [presenting]="presentation.presenting()"
             [saving]="state.saving()"
             (scoreChange)="saveFinalScore(match.number, $event.side, $event.score)"
           ></li>
@@ -172,7 +168,7 @@ import { PLAKONDO_TEXT } from './plakondo-text';
             } @else {
               <app-final-bracket-table
                 [rounds]="bracket.rounds"
-                [presenting]="presenting()"
+                [presenting]="presentation.presenting()"
                 [matchTemplate]="matchTemplate"
               />
             }
@@ -282,37 +278,22 @@ export class EventFinals {
       { scores: FinalMatchScores; base: FinalBracketScore | null; teams: string }
     >();
   });
-  protected readonly presenting = signal(false);
-  protected readonly playing = signal(true);
-  protected readonly presentationError = signal<string | null>(null);
   protected readonly scoreError = signal(false);
-  protected readonly fullscreen = createCarouselFullscreen(
-    this.host.nativeElement,
-    inject(DOCUMENT),
-    () => this.stop(),
-    (action) =>
-      this.presentationError.set(
-        action === 'enter' ? this.text().fullscreenFallback : this.text().fullscreenExitError,
-      ),
-  );
+  protected readonly presentation = createPresentation({
+    host: this.host.nativeElement,
+    slideCount: () => this.result().brackets.length,
+    currentSlide: () => this.selected(),
+    step: (offset) => this.step(offset),
+    mustStop: () => this.mobile() || !this.active() || !this.current(),
+    errors: () => this.text(),
+  });
 
   constructor() {
     effect((onCleanup) => {
       this.eventId();
       onCleanup(() => {
-        if (this.presenting()) this.stop();
+        if (this.presentation.presenting()) this.presentation.stop();
       });
-    });
-    effect(() => {
-      if (this.presenting() && (this.mobile() || !this.active() || !this.current())) this.stop();
-    });
-    effect((onCleanup) => {
-      if (!this.presenting() || !this.playing() || this.result().brackets.length < 2) return;
-      this.selected();
-      onCleanup(scheduleCarouselAdvance(() => this.step(1)));
-    });
-    inject(DestroyRef).onDestroy(() => {
-      if (this.presenting()) this.stop();
     });
   }
 
@@ -338,7 +319,7 @@ export class EventFinals {
     side: keyof FinalMatchScores,
     score: number | null,
   ): void {
-    if (this.presenting()) return;
+    if (this.presentation.presenting()) return;
     this.scoreError.set(false);
     const match = this.resolvedMatches().get(matchNumber);
     if (!match?.first || !match.second) return;
@@ -375,7 +356,7 @@ export class EventFinals {
     const count = this.result().brackets.length;
     if (count < 1) return;
     this.selected.update((index) =>
-      this.presenting()
+      this.presentation.presenting()
         ? (index + offset + count) % count
         : Math.max(0, Math.min(index + offset, count - 1)),
     );
@@ -383,23 +364,7 @@ export class EventFinals {
 
   protected start(): void {
     if (this.mobile() || !this.active() || !this.current()) return;
-    this.presentationError.set(null);
-    this.playing.set(true);
-    this.presenting.set(true);
     this.host.nativeElement.focus();
-    void this.fullscreen.enter();
-  }
-
-  protected stop(): void {
-    this.presenting.set(false);
-    void this.fullscreen.exit();
-  }
-
-  protected onKeydown(event: KeyboardEvent): void {
-    handleCarouselKeydown(event, this.presenting(), {
-      step: (offset) => this.step(offset),
-      togglePlayback: () => this.playing.update((value) => !value),
-      exit: () => this.stop(),
-    });
+    this.presentation.start();
   }
 }

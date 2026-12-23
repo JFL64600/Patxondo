@@ -25,6 +25,8 @@ export class EventsPage {
   readonly error = input<string | null>(null);
   readonly canRemove = input(false);
   readonly removing = input(false);
+  /** Builds the confirmation asked before emitting `remove`. */
+  readonly confirmRemove = input<(name: string) => string>();
   readonly query = model('');
   readonly create = output<void>();
   readonly remove = output<EventListItem>();
@@ -36,4 +38,10 @@ export class EventsPage {
     const query = this.query().trim().toLocaleLowerCase(language);
     return this.events().filter((event) => event.name.toLocaleLowerCase(language).includes(query));
   });
+
+  protected requestRemove(event: EventListItem): void {
+    const confirmation = this.confirmRemove();
+    if (this.removing() || (confirmation && !globalThis.confirm(confirmation(event.name)))) return;
+    this.remove.emit(event);
+  }
 }

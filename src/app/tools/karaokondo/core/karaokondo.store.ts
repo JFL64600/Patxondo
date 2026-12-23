@@ -1,5 +1,6 @@
 import { DOCUMENT } from '@angular/common';
 import { Injectable, inject, signal } from '@angular/core';
+import { isRecord } from '../../../core/validation/is-record';
 import {
   validateParticipantName,
   type Participant,
@@ -9,10 +10,6 @@ import {
 
 const STORAGE_KEY = 'patxondo.karaokondo.v1';
 const EMPTY_SESSION: Session = { participants: [], history: [], cycle: [] };
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
 
 function isParticipant(value: unknown): value is Participant {
   return (

@@ -6,6 +6,7 @@
     [canCreate]="status === 'ready'"
     [canRemove]="true"
     [removing]="busy()"
+    [confirmRemove]="text().confirmDelete"
     [loading]="status === 'loading'"
     [error]="status === 'unconfigured' || status === 'loadError' ? text()[status] : null"
     (create)="setCreating(true)"

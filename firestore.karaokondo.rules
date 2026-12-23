@@ -17,13 +17,16 @@ service cloud.firestore {
           && data.sourceFolder.size() > 0 && data.sourceFolder.size() <= 255
           && data.clips is list && data.clipCount is int
           && data.clipCount > 0 && data.clipCount == data.clips.size()
-          && data.participants is list && data.history is list;
+          && data.clips.size() <= 3000
+          && data.participants is list && data.participants.size() <= 200
+          && data.history is list && data.history.size() <= 2000;
       }
 
       // The first version is explicitly public, including writes and deletions.
       allow read, delete: if true;
       allow create: if eventId.matches('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}')
         && validEvent()
+        && request.resource.data.name == request.resource.data.name.trim()
         && request.resource.data.participants.size() == 0
         && request.resource.data.history.size() == 0;
       // The name and the source folder are fixed; refreshing replaces only the catalogue.

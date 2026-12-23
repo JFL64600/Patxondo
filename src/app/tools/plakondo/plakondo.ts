@@ -76,9 +76,7 @@ export class Plakondo {
   }
 
   protected async removeEvent(event: EventListItem): Promise<void> {
-    if (this.isDeleting() || !globalThis.confirm(this.text().confirmDelete(event.name))) {
-      return;
-    }
+    if (this.isDeleting()) return;
 
     this.isDeleting.set(true);
     try {

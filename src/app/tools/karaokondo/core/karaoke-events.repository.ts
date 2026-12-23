@@ -21,6 +21,7 @@ import {
   type KaraokeParticipant,
   type KaraokePassage,
 } from './karaoke-event';
+import { isRecord } from '../../../core/validation/is-record';
 import { normalizeName, validateParticipantName } from './karaokondo-session';
 
 const karaokondoConfig: FirebaseOptions = {
@@ -36,7 +37,13 @@ const COLLECTION = 'events';
 
 export class KaraokeNotConfigured extends Error {}
 export class KaraokeFolderMismatch extends Error {}
+export class KaraokeTooLarge extends Error {}
+export const EVENT_NAME_MAX_LENGTH = 120;
 export const SOURCE_FOLDER_MAX_LENGTH = 255;
+// Keep in sync with firestore.karaokondo.rules; they keep each event under Firestore's 1 MiB limit.
+export const MAX_CLIPS = 3000;
+export const MAX_PARTICIPANTS = 200;
+export const MAX_HISTORY = 2000;
 
 export interface KaraokeEventsRepository {
   list(): Observable<readonly KaraokeEventSummary[]>;
@@ -78,10 +85,6 @@ export const KARAOKE_EVENTS = new InjectionToken<KaraokeEventsRepository>('Karao
   providedIn: 'root',
   factory: () => new FirestoreKaraokeEvents(inject(KARAOKE_FIRESTORE)),
 });
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
 
 function isClip(item: unknown): item is KaraokeClip {
   return (
@@ -178,13 +181,14 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
     const trimmed = name.trim();
     if (
       !trimmed ||
-      trimmed.length > 120 ||
+      trimmed.length > EVENT_NAME_MAX_LENGTH ||
       !sourceFolder ||
       sourceFolder.length > SOURCE_FOLDER_MAX_LENGTH ||
       !clips.length
     ) {
       throw new Error('Invalid event');
     }
+    if (clips.length > MAX_CLIPS) throw new KaraokeTooLarge();
     const id = crypto.randomUUID();
     await setDoc(doc(this.database(), COLLECTION, id), {
       name: trimmed,
@@ -214,6 +218,7 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
         new Set(event.participants.map((person) => normalizeName(person.name))),
       );
       if (typeof valid === 'string') throw new Error(valid);
+      if (event.participants.length >= MAX_PARTICIPANTS) throw new KaraokeTooLarge();
       return { participants: [...event.participants, { id: participantId, name: valid.name }] };
     });
   }
@@ -231,12 +236,15 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
   ): Promise<void> {
     const passageId = crypto.randomUUID();
     const playedAt = Date.now();
-    await this.change(id, (event) => ({
-      history: [
-        ...event.history,
-        createPassage(event, clipId, participantIds, passageId, playedAt),
-      ],
-    }));
+    await this.change(id, (event) => {
+      if (event.history.length >= MAX_HISTORY) throw new KaraokeTooLarge();
+      return {
+        history: [
+          ...event.history,
+          createPassage(event, clipId, participantIds, passageId, playedAt),
+        ],
+      };
+    });
   }
 
   async refreshClips(
@@ -245,6 +253,7 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
     clips: readonly KaraokeClip[],
   ): Promise<{ added: number; removed: number }> {
     if (!clips.length) throw new Error('Invalid catalogue');
+    if (clips.length > MAX_CLIPS) throw new KaraokeTooLarge();
     let counts = { added: 0, removed: 0 };
     await this.change(id, (event) => {
       if (event.sourceFolder !== sourceFolder) throw new KaraokeFolderMismatch();

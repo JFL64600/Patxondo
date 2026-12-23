@@ -4,7 +4,7 @@ import { LanguageService } from '../../core/preferences/language.service';
 import { EventCreation } from '../../shared/events/event-creation';
 import { EventsPage, type EventListItem } from '../../shared/events/events-page';
 import { scanClips, selectedFolderName, type KaraokeClip } from './core/karaoke-event';
-import { KARAOKE_EVENTS } from './core/karaoke-events.repository';
+import { EVENT_NAME_MAX_LENGTH, KARAOKE_EVENTS } from './core/karaoke-events.repository';
 import { eventState, eventWriteError } from './core/karaoke-events-state';
 import { KaraokeFolderAccess, type LocalFolder } from './core/karaoke-folder-access';
 import { KARAOKE_EVENTS_TEXT } from './karaoke-events-text';
@@ -33,7 +33,7 @@ export class KaraokeEvents {
         }))
       : [];
   });
-  protected readonly nameMaxLength = 120;
+  protected readonly nameMaxLength = EVENT_NAME_MAX_LENGTH;
   protected readonly eventName = signal('');
   protected readonly creating = signal(false);
   protected readonly busy = signal(false);
@@ -84,7 +84,7 @@ export class KaraokeEvents {
   }
 
   protected async remove(event: EventListItem): Promise<void> {
-    if (this.busy() || !globalThis.confirm(this.text().confirmDelete(event.name))) return;
+    if (this.busy()) return;
     await this.write(async () => {
       await this.repository.remove(event.id);
       await this.folders.forget(event.id);

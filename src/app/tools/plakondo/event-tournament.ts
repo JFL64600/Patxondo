@@ -1,9 +1,6 @@
-import { DOCUMENT } from '@angular/common';
 import {
   Component,
   computed,
-  DestroyRef,
-  effect,
   ElementRef,
   inject,
   input,
@@ -12,11 +9,7 @@ import {
 } from '@angular/core';
 import { LanguageService } from '../../core/preferences/language.service';
 import { EventTeamsStore } from './core/data/event-teams.store';
-import {
-  createCarouselFullscreen,
-  handleCarouselKeydown,
-  scheduleCarouselAdvance,
-} from './core/presentation/fullscreen-carousel';
+import { createPresentation } from './core/presentation/fullscreen-carousel';
 import { injectMobileLayout } from './core/presentation/mobile-layout';
 import { withEventMatchScores } from './core/tournament/event-teams';
 import { createRoundRobinMatches, rankRoundRobin } from './core/tournament/tournament';
@@ -28,15 +21,15 @@ import { TournamentStandings } from './tournament-standings';
   selector: 'app-event-tournament',
   imports: [ScoreSelect, TournamentStandings],
   host: {
-    '[class.presenting]': 'presenting()',
-    '(document:fullscreenchange)': 'fullscreen.sync()',
-    '(document:keydown)': 'onKeydown($event)',
+    '[class.presenting]': 'presentation.presenting()',
+    '(document:fullscreenchange)': 'presentation.syncFullscreen()',
+    '(document:keydown)': 'presentation.onKeydown($event)',
   },
   template: `
-    @if (presentationError(); as error) {
+    @if (presentation.error(); as error) {
       <p role="alert">{{ error }}</p>
     }
-    @if (presenting()) {
+    @if (presentation.presenting()) {
       <div
         class="show"
         role="region"
@@ -65,12 +58,12 @@ import { TournamentStandings } from './tournament-standings';
           <button
             type="button"
             class="play"
-            (click)="playing.set(!playing())"
-            [attr.aria-pressed]="!playing()"
-            [attr.aria-label]="playing() ? text().pause : text().play"
-            [title]="playing() ? text().pause : text().play"
+            (click)="presentation.togglePlayback()"
+            [attr.aria-pressed]="!presentation.playing()"
+            [attr.aria-label]="presentation.playing() ? text().pause : text().play"
+            [title]="presentation.playing() ? text().pause : text().play"
           >
-            @if (playing()) {
+            @if (presentation.playing()) {
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path
                   d="M8 5v14M16 5v14"
@@ -121,7 +114,7 @@ import { TournamentStandings } from './tournament-standings';
             class="close"
             [attr.aria-label]="text().exitFullscreen"
             [title]="text().exitFullscreen"
-            (click)="stop()"
+            (click)="presentation.stop()"
           >
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
               <path
@@ -471,18 +464,6 @@ export class EventTournament {
   protected readonly matches = computed(() => this.buildMatches(this.teams()));
   protected readonly standings = computed(() => rankRoundRobin(this.teams(), this.matches()));
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
-  protected readonly presenting = signal(false);
-  protected readonly playing = signal(true);
-  protected readonly presentationError = signal<string | null>(null);
-  protected readonly fullscreen = createCarouselFullscreen(
-    this.host.nativeElement,
-    inject(DOCUMENT),
-    () => this.stop(),
-    (action) =>
-      this.presentationError.set(
-        action === 'enter' ? this.text().fullscreenFallback : this.text().fullscreenExitError,
-      ),
-  );
   protected readonly slides = computed(() =>
     this.state
       .groups()
@@ -497,48 +478,26 @@ export class EventTournament {
     const matches = this.buildMatches(teams);
     return { number, matches, standings: rankRoundRobin(teams, matches) };
   });
-
-  constructor() {
-    effect(() => {
-      if (this.presenting() && this.mobile()) this.stop();
-    });
-    effect((onCleanup) => {
-      if (!this.presenting() || !this.playing() || this.slides().length < 2) return;
-      this.slideIndex();
-      onCleanup(scheduleCarouselAdvance(() => this.step(1)));
-    });
-    inject(DestroyRef).onDestroy(() => {
-      if (this.presenting()) this.stop();
-    });
-  }
+  protected readonly presentation = createPresentation({
+    host: this.host.nativeElement,
+    slideCount: () => this.slides().length,
+    currentSlide: () => this.slideIndex(),
+    step: (offset) => this.step(offset),
+    mustStop: () => this.mobile(),
+    errors: () => this.text(),
+  });
 
   protected start(): void {
     if (this.mobile()) return;
     const index = this.slides().indexOf(this.group());
-    this.presentationError.set(null);
     this.slideIndex.set(Math.max(index, 0));
-    this.playing.set(true);
-    this.presenting.set(true);
-    void this.fullscreen.enter();
-  }
-
-  protected stop(): void {
-    this.presenting.set(false);
-    void this.fullscreen.exit();
+    this.presentation.start();
   }
 
   protected step(offset: number): void {
     const count = this.slides().length;
     if (count === 0) return;
     this.slideIndex.update((index) => (index + offset + count) % count);
-  }
-
-  protected onKeydown(event: KeyboardEvent): void {
-    handleCarouselKeydown(event, this.presenting(), {
-      step: (offset) => this.step(offset),
-      togglePlayback: () => this.playing.update((value) => !value),
-      exit: () => this.stop(),
-    });
   }
 
   private groupTeams(number: number) {

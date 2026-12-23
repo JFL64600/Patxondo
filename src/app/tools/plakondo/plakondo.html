@@ -6,6 +6,7 @@
     [error]="store.error()"
     [canRemove]="true"
     [removing]="isDeleting()"
+    [confirmRemove]="text().confirmDelete"
     [(query)]="searchTerm"
     (create)="startCreating()"
     (remove)="removeEvent($event)"

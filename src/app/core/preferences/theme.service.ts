@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, inject } from '@angular/core';
 import { LanguageService } from './language.service';
+import { storedPreference } from './stored-preference';
 
 type Theme = 'light' | 'dark';
 
@@ -20,46 +21,27 @@ const STORAGE_ERRORS = {
 export class ThemeService {
   private readonly document = inject(DOCUMENT);
   private readonly language = inject(LanguageService);
-  private readonly themeState = signal<Theme>('light');
-  private readonly storageErrorState = signal<'invalid' | 'unavailable' | null>(null);
+  private readonly preference = storedPreference<Theme>(
+    this.document,
+    STORAGE_KEY,
+    ['light', 'dark'],
+    'light',
+  );
 
-  readonly theme = this.themeState.asReadonly();
+  readonly theme = this.preference.value;
   readonly storageError = computed(() => {
-    const error = this.storageErrorState();
+    const error = this.preference.error();
     return error ? STORAGE_ERRORS[this.language.language()][error] : null;
   });
 
   constructor() {
-    try {
-      const saved = this.document.defaultView?.localStorage.getItem(STORAGE_KEY);
-      if (saved === 'dark' || saved === 'light') {
-        this.themeState.set(saved);
-      } else if (saved !== null && saved !== undefined) {
-        this.storageErrorState.set('invalid');
-      }
-    } catch {
-      this.storageErrorState.set('unavailable');
-    }
-
-    this.applyTheme(this.themeState());
+    this.applyTheme(this.theme());
   }
 
   toggle(): void {
-    const theme = this.themeState() === 'dark' ? 'light' : 'dark';
-    this.themeState.set(theme);
+    const theme = this.theme() === 'dark' ? 'light' : 'dark';
+    this.preference.set(theme);
     this.applyTheme(theme);
-
-    try {
-      const storage = this.document.defaultView?.localStorage;
-      if (!storage) {
-        this.storageErrorState.set('unavailable');
-        return;
-      }
-      storage.setItem(STORAGE_KEY, theme);
-      this.storageErrorState.set(null);
-    } catch {
-      this.storageErrorState.set('unavailable');
-    }
   }
 
   private applyTheme(theme: Theme): void {

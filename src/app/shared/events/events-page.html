@@ -50,7 +50,7 @@
           [link]="event.link"
           [canRemove]="canRemove()"
           [removing]="removing()"
-          (remove)="remove.emit(event)"
+          (remove)="requestRemove(event)"
         ></li>
       }
     </ul>
