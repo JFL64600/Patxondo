@@ -1,18 +1,19 @@
 import type { Language } from '../../core/preferences/language.service';
 
 const FR = {
-  eventName: 'Nom de l’évènement',
-  create: 'Créer l’évènement',
-  cancel: 'Annuler',
   confirmDelete: (name: string) =>
     `Supprimer « ${name} », son catalogue, ses participants et son historique ?`,
   clipCount: (count: number) => `${count} ${count === 1 ? 'clip' : 'clips'}`,
-  publicAccess:
-    'Ces évènements sont publics. Toute personne peut les consulter, les modifier ou les supprimer. Évitez les noms complets et les données personnelles.',
-  privacy: 'Seules les métadonnées des clips sont enregistrées en ligne, jamais les vidéos.',
-  missingFolder:
-    'Aucun dossier vidéo n’est sélectionné dans cet onglet. Le catalogue enregistré reste consultable.',
-  matching: (found: number, total: number) => `${found} sur ${total} dans le dossier sélectionné.`,
+  creationHint:
+    'Le dossier des vidéos ne pourra plus être changé. Seules les métadonnées des clips sont enregistrées.',
+  refresh: 'Rafraîchir les clips',
+  wrongFolder: 'Ce n’est pas le dossier source de l’évènement.',
+  folderEmpty:
+    'Le dossier source ne contient plus aucune vidéo reconnue. Le catalogue est conservé.',
+  folderReadError:
+    'Impossible de lire ce dossier. Vérifiez l’accès ou choisissez un autre dossier.',
+  folderUnavailable:
+    'Le dossier source est inaccessible (déplacé, renommé ou supprimé). Le catalogue est conservé.',
   unconfigured: 'Le projet Firebase de Karaokondo n’est pas encore configuré.',
   loadError: 'Impossible de charger les données de Karaokondo.',
   writeError:
@@ -20,7 +21,6 @@ const FR = {
   tooLarge: 'Cet évènement dépasse la capacité de stockage de Firestore.',
   loading: 'Chargement de l’évènement…',
   missingEvent: 'Cet évènement est introuvable ou a été supprimé.',
-  back: 'Retour aux évènements',
   sections: 'Sections de l’évènement',
   catalogue: 'Catalogue',
   participants: 'Participants',
@@ -40,25 +40,24 @@ const FR = {
 export const KARAOKE_EVENTS_TEXT: Record<Language, typeof FR> = {
   fr: FR,
   eu: {
-    eventName: 'Ekitaldiaren izena',
-    create: 'Sortu ekitaldia',
-    cancel: 'Utzi',
     confirmDelete: (name) =>
       `« ${name} » ekitaldia, haren katalogoa, parte-hartzaileak eta historia ezabatu?`,
     clipCount: (count) => `${count} klip`,
-    publicAccess:
-      'Ekitaldi hauek publikoak dira. Edonork ikus, alda edo ezaba ditzake. Ez erabili izen-abizenik edo datu pertsonalik.',
-    privacy: 'Klipen metadatuak bakarrik gordetzen dira sarean, inoiz ez bideoak.',
-    missingFolder:
-      'Ez da bideo-karpetarik hautatu fitxa honetan. Gordetako katalogoa ikus daiteke.',
-    matching: (found, total) => `${total} klipetik ${found} aurkitu dira hautatutako karpetan.`,
+    creationHint:
+      'Bideoen karpeta ezin izango da aldatu. Klipen metadatuak bakarrik gordetzen dira.',
+    refresh: 'Freskatu klipak',
+    wrongFolder: 'Hau ez da ekitaldiaren iturburu-karpeta.',
+    folderEmpty: 'Iturburu-karpetak ez du bideo bateragarririk jada. Katalogoa gordetzen da.',
+    folderReadError:
+      'Ezin da karpeta hau irakurri. Egiaztatu sarbidea edo aukeratu beste karpeta bat.',
+    folderUnavailable:
+      'Iturburu-karpeta ez dago eskuragarri (lekuz aldatua, berrizendatua edo ezabatua). Katalogoa gordetzen da.',
     unconfigured: 'Karaokondoren Firebase proiektua oraindik ez dago konfiguratuta.',
     loadError: 'Ezin dira Karaokondoren datuak kargatu.',
     writeError: 'Ezin da aldaketa gorde. Egiaztatu konexioa eta ekitaldiaren datuak.',
     tooLarge: 'Ekitaldi honek Firestoreren biltegiratze-muga gainditzen du.',
     loading: 'Ekitaldia kargatzen…',
     missingEvent: 'Ekitaldi hau ez da aurkitu edo ezabatu egin da.',
-    back: 'Itzuli ekitaldietara',
     sections: 'Ekitaldiaren atalak',
     catalogue: 'Katalogoa',
     participants: 'Parte-hartzaileak',

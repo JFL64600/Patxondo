@@ -83,7 +83,8 @@ describe('event details', () => {
     emitEvents([{ id: 'event-1', name: 'Tournoi', teamCount: 6 }]);
     harness.detectChanges();
 
-    const tabBar = harness.routeNativeElement?.querySelector('[role="tablist"]');
+    const tabBar = harness.routeNativeElement?.querySelector('app-event-tabs');
+    expect(tabBar?.querySelector('[role="tablist"]')).not.toBeNull();
     const frame = tabBar?.nextElementSibling;
     expect(frame?.matches('.event-detail')).toBe(true);
     expect(frame?.querySelectorAll('[role="tabpanel"]')).toHaveLength(4);

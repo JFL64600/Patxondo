@@ -1,23 +1,15 @@
 @let current = state();
 <section class="event-page">
-  <a routerLink="/karaokondo">{{ text().back }}</a>
   @if (current.status === 'ready') {
     @if (current.value; as event) {
-      <header>
-        <h1>{{ event.name }}</h1>
-      </header>
-      <nav class="actions" [attr.aria-label]="text().sections">
-        @for (item of tabs; track item) {
-          <button
-            type="button"
-            [attr.aria-pressed]="tab() === item"
-            [class.primary]="tab() === item"
-            (click)="tab.set(item); error.set(null)"
-          >
-            {{ text()[item] }}
-          </button>
-        }
-      </nav>
+      <input #folder type="file" webkitdirectory hidden (change)="refreshFrom(event, folder)" />
+      <app-event-tabs
+        [tabs]="tabItems()"
+        [label]="text().sections"
+        [active]="tab()"
+        (activeChange)="tab.set($event); error.set(null)"
+        (tabAction)="refresh(event, folder)"
+      />
       @if (error(); as issue) {
         @if (issue.id === event.id) {
           <p class="notice" role="alert">
@@ -38,25 +30,14 @@
           </p>
         }
       }
-      <section class="panel" aria-labelledby="karaoke-section">
-        <h2 id="karaoke-section">{{ text()[tab()] }}</h2>
+      <section
+        class="panel"
+        role="tabpanel"
+        [id]="'event-panel-' + tab()"
+        [attr.aria-labelledby]="'event-tab-' + tab()"
+      >
         @switch (tab()) {
           @case ('catalogue') {
-            <p role="status">
-              @if (available() !== null) {
-                {{ text().matching(available() ?? 0, event.clipCount) }}
-              } @else {
-                {{ text().missingFolder }}
-              }
-            </p>
-            <input
-              #folder
-              type="file"
-              webkitdirectory
-              hidden
-              (change)="chooseFolder(event.id, folder)"
-            />
-            <button type="button" (click)="folder.click()">{{ common().chooseFolder }}</button>
             <ul>
               @for (clip of event.clips; track clip.id) {
                 <li>
@@ -69,7 +50,6 @@
             </ul>
           }
           @case ('participants') {
-            <p>{{ text().publicAccess }}</p>
             <form class="form" (submit)="add($event, event, name)">
               <label for="karaoke-participant-name">{{ common().name }}</label>
               <div class="actions">

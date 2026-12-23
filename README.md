@@ -10,7 +10,13 @@ Planned improvements are tracked in the [Plakondo requirements](docs/cahier-des-
 
 Open **Karaokondo** at `/karaokondo`. Create an event from a local video folder, manage participants,
 and record passages manually. Only clip metadata is saved online; the original videos and folder
-access stay local. Select the folder again after a reload if you want to check local availability.
+access stay local. The folder chosen at creation is the event's fixed source: its name is saved as
+`sourceFolder` and Firestore rules prevent changing it. The **Catalogue** tab has no folder picker;
+**Rafraîchir les clips** rereads that same folder, adds new clips, removes vanished ones, keeps
+the IDs of unchanged clips, and never touches the history. Browsers do not expose absolute paths:
+in Chrome and Edge the folder access is remembered in this browser's IndexedDB so refreshing
+needs no selection (the browser may ask to confirm read access). Elsewhere, or on another device,
+refreshing asks for the folder again and rejects any folder with a different name.
 The draw prototype is preserved in the code but is not part of this event workflow.
 
 **Public access:** anyone can read, modify or delete event data without signing in. Use nicknames
@@ -41,8 +47,13 @@ indexes to that project only, never to Plakondo:
 firebase deploy --only firestore --project karaokondo --config firebase.karaokondo.json
 ```
 
-One event, including its catalogue and history, fits in a single Firestore document
-(maximum 1 MiB); deletion is atomic and never touches local files.
+Each event is stored at `events/{id}` in the dedicated Karaokondo project, with a UUID v4
+as its Firestore document ID and in its URL. The event, including its catalogue and history,
+fits in a single Firestore document (maximum 1 MiB); deletion is atomic and never touches
+local files. The legacy `karaoke-events` collection is read-only for clients and is no longer
+used by the current app. Existing documents must be copied with administrative access into
+`events` using new UUIDs, which changes their URLs. Coordinate this copy and the rules deployment
+with the frontend rollout, since older builds can no longer edit the legacy collection.
 
 The [Karaokondo requirements](docs/cahier-des-charges-karaoke.md) also describe future features.
 

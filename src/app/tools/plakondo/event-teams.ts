@@ -11,9 +11,9 @@ import {
   signal,
   untracked,
   viewChild,
-  viewChildren,
 } from '@angular/core';
 import { LanguageService } from '../../core/preferences/language.service';
+import { EventTabs } from '../../shared/events/event-tabs';
 import { EventTeamsStore } from './core/data/event-teams.store';
 import type { TournamentEvent } from './core/data/tournament-events.repository';
 import { isGroupFull, TEAM_NAME_MAX_LENGTH } from './core/tournament/event-teams';
@@ -24,31 +24,11 @@ import { PLAKONDO_TEXT } from './plakondo-text';
 
 @Component({
   selector: 'app-event-teams',
-  imports: [EventTournament, EventFinals, NumberPad],
+  imports: [EventTabs, EventTournament, EventFinals, NumberPad],
   providers: [EventTeamsStore],
   template: `
     @if (state.loaded()) {
-      <div
-        class="tabs"
-        role="tablist"
-        [attr.aria-label]="text().setupTabs"
-        (keydown)="onTabKeydown($event)"
-      >
-        @for (tab of tabs; track tab) {
-          <button
-            #tabButton
-            type="button"
-            role="tab"
-            [id]="'event-tab-' + tab"
-            [attr.aria-controls]="'event-panel-' + tab"
-            [attr.aria-selected]="activeTab() === tab"
-            [tabIndex]="activeTab() === tab ? 0 : -1"
-            (click)="activeTab.set(tab)"
-          >
-            {{ text()[tab] }}
-          </button>
-        }
-      </div>
+      <app-event-tabs [tabs]="tabItems()" [label]="text().setupTabs" [(active)]="activeTab" />
     }
     <div class="event-detail">
       @if (state.loading()) {
@@ -300,26 +280,6 @@ import { PLAKONDO_TEXT } from './plakondo-text';
       cursor: default;
       opacity: 0.6;
     }
-    .tabs {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 1rem;
-      margin-bottom: 1.5rem;
-      border-bottom: 1px solid var(--line);
-    }
-    .tabs button {
-      padding: 0.8rem 0.25rem;
-      border: 0;
-      border-bottom: 3px solid transparent;
-      border-radius: 0;
-      background: none;
-      color: var(--muted);
-    }
-    .tabs button[aria-selected='true'] {
-      border-color: var(--accent-strong);
-      color: var(--accent-strong);
-      font-weight: 700;
-    }
     .save-status {
       margin-top: 1rem;
       color: var(--muted);
@@ -364,9 +324,11 @@ export class EventTeams {
       .map(({ number }) => number),
   );
   protected readonly tabs = ['teamList', 'groups', 'tournament', 'finals'] as const;
+  protected readonly tabItems = computed(() =>
+    this.tabs.map((id) => ({ id, label: this.text()[id] })),
+  );
   protected readonly activeTab = signal<(typeof this.tabs)[number]>('teamList');
   protected readonly blockedTeamEdit = signal(false);
-  private readonly tabButtons = viewChildren<ElementRef<HTMLButtonElement>>('tabButton');
   private readonly addTeamButton = viewChild<ElementRef<HTMLButtonElement>>('addTeamButton');
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -417,31 +379,6 @@ export class EventTeams {
         )?.focus(),
       { injector: this.injector },
     );
-  }
-
-  protected onTabKeydown(event: KeyboardEvent): void {
-    const count = this.tabs.length;
-    const current = this.tabs.indexOf(this.activeTab());
-    let next: number;
-    switch (event.key) {
-      case 'ArrowLeft':
-        next = (current + count - 1) % count;
-        break;
-      case 'ArrowRight':
-        next = (current + 1) % count;
-        break;
-      case 'Home':
-        next = 0;
-        break;
-      case 'End':
-        next = count - 1;
-        break;
-      default:
-        return;
-    }
-    event.preventDefault();
-    this.activeTab.set(this.tabs[next]);
-    this.tabButtons()[next]?.nativeElement.focus();
   }
 
   @HostListener('window:beforeunload', ['$event'])

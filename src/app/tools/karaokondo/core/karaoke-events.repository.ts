@@ -1,19 +1,20 @@
 import { InjectionToken, inject, isDevMode } from '@angular/core';
 import { getApps, initializeApp, type FirebaseOptions } from 'firebase/app';
 import {
-  addDoc,
   collection,
   connectFirestoreEmulator,
   doc,
   getFirestore,
   onSnapshot,
   runTransaction,
+  setDoc,
   type Firestore,
 } from 'firebase/firestore';
 import { Observable } from 'rxjs';
 import { firebaseConfig } from '../../../core/firebase/firebase.config';
 import {
   createPassage,
+  mergeClips,
   type KaraokeClip,
   type KaraokeEvent,
   type KaraokeEventSummary,
@@ -31,18 +32,26 @@ const karaokondoConfig: FirebaseOptions = {
   appId: '1:172145439533:web:115cbdd7aa3652bff959a4',
 };
 const APP_NAME = 'karaokondo';
-const COLLECTION = 'karaoke-events';
+const COLLECTION = 'events';
 
 export class KaraokeNotConfigured extends Error {}
+export class KaraokeFolderMismatch extends Error {}
+export const SOURCE_FOLDER_MAX_LENGTH = 255;
 
 export interface KaraokeEventsRepository {
   list(): Observable<readonly KaraokeEventSummary[]>;
   observe(id: string): Observable<KaraokeEvent | null>;
-  create(name: string, clips: readonly KaraokeClip[]): Promise<string>;
+  create(name: string, sourceFolder: string, clips: readonly KaraokeClip[]): Promise<string>;
   remove(id: string): Promise<void>;
   addParticipant(id: string, name: string): Promise<void>;
   removeParticipant(id: string, participantId: string): Promise<void>;
   recordPassage(id: string, clipId: string, participantIds: readonly string[]): Promise<void>;
+  /** Replaces the catalogue with a new scan of the event's own source folder. */
+  refreshClips(
+    id: string,
+    sourceFolder: string,
+    clips: readonly KaraokeClip[],
+  ): Promise<{ added: number; removed: number }>;
 }
 
 const KARAOKE_FIRESTORE = new InjectionToken<Firestore | null>('Karaokondo Firestore', {
@@ -109,8 +118,9 @@ function summary(id: string, data: Record<string, unknown>): KaraokeEventSummary
 }
 
 function readEvent(id: string, data: Record<string, unknown>): KaraokeEvent {
-  const { clips, participants, history } = data;
+  const { sourceFolder, clips, participants, history } = data;
   if (
+    typeof sourceFolder !== 'string' ||
     !Array.isArray(clips) ||
     !clips.every(isClip) ||
     !Array.isArray(participants) ||
@@ -120,7 +130,7 @@ function readEvent(id: string, data: Record<string, unknown>): KaraokeEvent {
   ) {
     throw new Error('Invalid Karaokondo event data');
   }
-  return { ...summary(id, data), clips, participants, history };
+  return { ...summary(id, data), sourceFolder, clips, participants, history };
 }
 
 class FirestoreKaraokeEvents implements KaraokeEventsRepository {
@@ -164,17 +174,27 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
     );
   }
 
-  async create(name: string, clips: readonly KaraokeClip[]): Promise<string> {
+  async create(name: string, sourceFolder: string, clips: readonly KaraokeClip[]): Promise<string> {
     const trimmed = name.trim();
-    if (!trimmed || trimmed.length > 120 || !clips.length) throw new Error('Invalid event');
-    const created = await addDoc(collection(this.database(), COLLECTION), {
+    if (
+      !trimmed ||
+      trimmed.length > 120 ||
+      !sourceFolder ||
+      sourceFolder.length > SOURCE_FOLDER_MAX_LENGTH ||
+      !clips.length
+    ) {
+      throw new Error('Invalid event');
+    }
+    const id = crypto.randomUUID();
+    await setDoc(doc(this.database(), COLLECTION, id), {
       name: trimmed,
+      sourceFolder,
       clipCount: clips.length,
       clips,
       participants: [],
       history: [],
     });
-    return created.id;
+    return id;
   }
 
   async remove(id: string): Promise<void> {
@@ -219,6 +239,22 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
     }));
   }
 
+  async refreshClips(
+    id: string,
+    sourceFolder: string,
+    clips: readonly KaraokeClip[],
+  ): Promise<{ added: number; removed: number }> {
+    if (!clips.length) throw new Error('Invalid catalogue');
+    let counts = { added: 0, removed: 0 };
+    await this.change(id, (event) => {
+      if (event.sourceFolder !== sourceFolder) throw new KaraokeFolderMismatch();
+      const merged = mergeClips(event.clips, clips);
+      counts = { added: merged.added, removed: merged.removed };
+      return { clips: merged.clips, clipCount: merged.clips.length };
+    });
+    return counts;
+  }
+
   private database(): Firestore {
     if (!this.db) throw new KaraokeNotConfigured();
     return this.db;
@@ -228,7 +264,7 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
     id: string,
     update: (
       event: KaraokeEvent,
-    ) => Pick<KaraokeEvent, 'participants'> | Pick<KaraokeEvent, 'history'>,
+    ) => Partial<Pick<KaraokeEvent, 'participants' | 'history' | 'clips' | 'clipCount'>>,
   ): Promise<void> {
     const db = this.database();
     const ref = doc(db, COLLECTION, id);

@@ -27,6 +27,7 @@ export interface KaraokeEventSummary {
 }
 
 export interface KaraokeEvent extends KaraokeEventSummary {
+  readonly sourceFolder: string;
   readonly clips: readonly KaraokeClip[];
   readonly participants: readonly KaraokeParticipant[];
   readonly history: readonly KaraokePassage[];
@@ -41,17 +42,30 @@ export function scanClips(files: ArrayLike<File>): KaraokeClip[] {
   }));
 }
 
-export function countAvailable(clips: readonly KaraokeClip[], localFilenames: readonly string[]) {
-  const counts = new Map<string, number>();
-  for (const filename of localFilenames) {
-    counts.set(filename, (counts.get(filename) ?? 0) + 1);
+/** Name of the folder selected through a `webkitdirectory` input, or null if ambiguous. */
+export function selectedFolderName(files: ArrayLike<File>): string | null {
+  const names = new Set(Array.from(files, (file) => file.webkitRelativePath.split('/')[0]));
+  const [name] = names;
+  return names.size === 1 && name ? name : null;
+}
+
+/** Replaces the catalogue with the scanned clips, keeping the IDs of files still present. */
+export function mergeClips(
+  current: readonly KaraokeClip[],
+  scanned: readonly KaraokeClip[],
+): { clips: KaraokeClip[]; added: number; removed: number } {
+  const existing = new Map<string, KaraokeClip[]>();
+  for (const clip of current) {
+    existing.set(clip.filename, [...(existing.get(clip.filename) ?? []), clip]);
   }
-  return clips.filter(({ filename }) => {
-    const remaining = counts.get(filename) ?? 0;
-    if (!remaining) return false;
-    counts.set(filename, remaining - 1);
-    return true;
-  }).length;
+  let kept = 0;
+  const clips = scanned.map((clip) => {
+    const previous = existing.get(clip.filename)?.shift();
+    if (!previous) return clip;
+    kept++;
+    return { ...clip, id: previous.id };
+  });
+  return { clips, added: clips.length - kept, removed: current.length - kept };
 }
 
 export function createPassage(

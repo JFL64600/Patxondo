@@ -1,13 +1,20 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Keep old links readable without allowing changes after migration.
     match /karaoke-events/{eventId} {
+      allow read: if true;
+    }
+
+    match /events/{eventId} {
       function validEvent() {
         let data = request.resource.data;
-        let fields = ['name', 'clipCount', 'clips', 'participants', 'history'];
+        let fields = ['name', 'sourceFolder', 'clipCount', 'clips', 'participants', 'history'];
         return data.keys().hasAll(fields)
           && data.keys().hasOnly(fields)
           && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+          && data.sourceFolder is string
+          && data.sourceFolder.size() > 0 && data.sourceFolder.size() <= 255
           && data.clips is list && data.clipCount is int
           && data.clipCount > 0 && data.clipCount == data.clips.size()
           && data.participants is list && data.history is list;
@@ -15,11 +22,14 @@ service cloud.firestore {
 
       // The first version is explicitly public, including writes and deletions.
       allow read, delete: if true;
-      allow create: if validEvent()
+      allow create: if eventId.matches('[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}')
+        && validEvent()
         && request.resource.data.participants.size() == 0
         && request.resource.data.history.size() == 0;
+      // The name and the source folder are fixed; refreshing replaces only the catalogue.
       allow update: if validEvent()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants', 'history']);
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['participants', 'history', 'clips', 'clipCount']);
     }
   }
 }

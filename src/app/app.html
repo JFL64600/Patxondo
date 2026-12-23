@@ -9,10 +9,10 @@
         </a>
         <a
           class="brand-name"
-          [routerLink]="isEventDetail() ? '/plakondo' : '/'"
+          [routerLink]="isEventDetail() ? toolPath() : '/'"
           [attr.aria-label]="
             isEventDetail()
-              ? 'Plakondo, ' + text().events
+              ? toolName() + ', ' + text().events
               : toolName()
                 ? toolName() + ', ' + text().portal
                 : 'Patxondo, ' + text().home

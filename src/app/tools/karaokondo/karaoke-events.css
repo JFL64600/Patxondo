@@ -88,3 +88,11 @@ button:disabled {
 input[type='checkbox'] {
   accent-color: var(--tile);
 }
+
+.muted {
+  color: var(--muted);
+}
+
+app-event-tabs {
+  margin-bottom: 0;
+}

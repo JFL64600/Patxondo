@@ -1,7 +1,6 @@
 @let status = state().status;
 <section class="event-page">
   <app-events-page
-    heading="Karaokondo"
     [events]="events()"
     [creating]="creating()"
     [canCreate]="status === 'ready'"
@@ -12,44 +11,37 @@
     (create)="setCreating(true)"
     (remove)="remove($event)"
   >
-    <p class="notice">{{ text().publicAccess }}</p>
     @if (writeError(); as error) {
       <p class="notice" role="alert">{{ text()[error] }}</p>
     }
     @if (creating()) {
-      <form class="panel form" (submit)="create($event, name.value)">
-        <label for="karaoke-event-name">{{ text().eventName }}</label>
-        <input
-          #name
-          id="karaoke-event-name"
-          type="text"
-          required
-          maxlength="120"
-          [disabled]="busy()"
-        />
-        <p>{{ text().privacy }}</p>
+      <app-event-creation
+        [description]="text().creationHint"
+        [nameValue]="eventName()"
+        [nameMaxLength]="nameMaxLength"
+        [saving]="busy()"
+        [submitDisabled]="!eventName().trim() || !selection()?.clips?.length"
+        (nameChange)="eventName.set($event)"
+        (cancel)="setCreating(false)"
+        (save)="create()"
+      >
         <input #folder type="file" webkitdirectory hidden (change)="chooseFolder(folder)" />
         <div class="actions">
-          <button type="button" [disabled]="busy()" (click)="folder.click()">
+          <button type="button" [disabled]="busy()" (click)="browse(folder)">
             {{ common().chooseFolder }}
           </button>
           <span role="status">
-            @if (clips(); as selection) {
-              {{ selection.length ? text().clipCount(selection.length) : common().folderEmpty }}
-            } @else {
-              {{ common().noVideos }}
+            @if (selection(); as selected) {
+              {{ selected.folder.name }} —
+              {{
+                selected.clips.length
+                  ? text().clipCount(selected.clips.length)
+                  : common().folderEmpty
+              }}
             }
           </span>
         </div>
-        <div class="actions">
-          <button class="primary" type="submit" [disabled]="busy() || !clips()?.length">
-            {{ text().create }}
-          </button>
-          <button type="button" [disabled]="busy()" (click)="setCreating(false)">
-            {{ text().cancel }}
-          </button>
-        </div>
-      </form>
+      </app-event-creation>
     }
   </app-events-page>
 </section>

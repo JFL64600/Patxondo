@@ -99,7 +99,7 @@ describe('App', () => {
     expect(fixture.nativeElement.querySelector('.skip-link')?.textContent).toBe('Joan edukira');
   });
 
-  it('loads Karaokondo on its own route and keeps the header linked to the portal', async () => {
+  it('loads Karaokondo on its own route and links its events back to the list', async () => {
     const router = TestBed.inject(Router);
     router.resetConfig(routes);
     const fixture = TestBed.createComponent(App);
@@ -109,9 +109,18 @@ describe('App', () => {
     fixture.detectChanges();
 
     const page = fixture.nativeElement as HTMLElement;
-    expect(page.querySelector('main h1')?.textContent).toBe('Karaokondo');
-    const brand = page.querySelector<HTMLAnchorElement>('.brand-name');
-    expect(brand?.textContent).toBe('Karaokondo');
-    expect(brand?.getAttribute('href')).toBe('/');
+    expect(page.querySelector('main h1')?.textContent).toBe('Événements');
+    const brand = () => page.querySelector<HTMLAnchorElement>('.brand-name');
+    expect(brand()?.textContent).toBe('Karaokondo');
+    expect(brand()?.getAttribute('href')).toBe('/');
+
+    router.resetConfig([
+      { path: 'karaokondo', component: StubPage },
+      { path: 'karaokondo/events/:id', component: StubPage },
+    ]);
+    await router.navigateByUrl('/karaokondo/events/test');
+    fixture.detectChanges();
+    expect(brand()?.getAttribute('href')).toBe('/karaokondo');
+    expect(brand()?.getAttribute('aria-label')).toBe('Karaokondo, événements');
   });
 });

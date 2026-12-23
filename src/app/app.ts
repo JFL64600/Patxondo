@@ -50,13 +50,20 @@ export class App {
     ),
     { initialValue: this.router.url },
   );
-  protected readonly toolName = computed(() => {
-    const url = this.url();
-    if (/^\/plakondo(?:\/|\?|#|$)/.test(url)) return 'Plakondo';
-    if (/^\/karaokondo(?:\/|\?|#|$)/.test(url)) return 'Karaokondo';
-    return null;
+  protected readonly toolName = computed(() => this.tool()?.name ?? null);
+  /** On an event page, the tool name leads back to the tool's event list. */
+  protected readonly isEventDetail = computed(() => {
+    const tool = this.tool();
+    return !!tool && new RegExp(`^${tool.path}/events/[^/?#]+`).test(this.url());
   });
-  protected readonly isEventDetail = computed(() =>
-    /^\/plakondo\/events\/[^/?#]+/.test(this.url()),
-  );
+  protected readonly toolPath = computed(() => this.tool()?.path ?? '/');
+  private readonly tool = computed(() => {
+    const url = this.url();
+    return TOOLS.find(({ path }) => new RegExp(`^${path}(?:/|\\?|#|$)`).test(url)) ?? null;
+  });
 }
+
+const TOOLS = [
+  { name: 'Plakondo', path: '/plakondo' },
+  { name: 'Karaokondo', path: '/karaokondo' },
+] as const;
