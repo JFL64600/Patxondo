@@ -1,0 +1,157 @@
+@let current = state();
+<section class="event-page">
+  <a routerLink="/karaokondo">{{ text().back }}</a>
+  @if (current.status === 'ready') {
+    @if (current.value; as event) {
+      <header>
+        <h1>{{ event.name }}</h1>
+      </header>
+      <nav class="actions" [attr.aria-label]="text().sections">
+        @for (item of tabs; track item) {
+          <button
+            type="button"
+            [attr.aria-pressed]="tab() === item"
+            [class.primary]="tab() === item"
+            (click)="tab.set(item); error.set(null)"
+          >
+            {{ text()[item] }}
+          </button>
+        }
+      </nav>
+      @if (error(); as issue) {
+        @if (issue.id === event.id) {
+          <p class="notice" role="alert">
+            @switch (issue.key) {
+              @case ('emptyName') {
+                {{ common().emptyName }}
+              }
+              @case ('nameTooLong') {
+                {{ common().nameTooLong }}
+              }
+              @case ('duplicateName') {
+                {{ common().duplicateName }}
+              }
+              @default {
+                {{ text()[issue.key] }}
+              }
+            }
+          </p>
+        }
+      }
+      <section class="panel" aria-labelledby="karaoke-section">
+        <h2 id="karaoke-section">{{ text()[tab()] }}</h2>
+        @switch (tab()) {
+          @case ('catalogue') {
+            <p role="status">
+              @if (available() !== null) {
+                {{ text().matching(available() ?? 0, event.clipCount) }}
+              } @else {
+                {{ text().missingFolder }}
+              }
+            </p>
+            <input
+              #folder
+              type="file"
+              webkitdirectory
+              hidden
+              (change)="chooseFolder(event.id, folder)"
+            />
+            <button type="button" (click)="folder.click()">{{ common().chooseFolder }}</button>
+            <ul>
+              @for (clip of event.clips; track clip.id) {
+                <li>
+                  {{ clip.title }}
+                  @if (clip.artist) {
+                    · {{ clip.artist }}
+                  }
+                </li>
+              }
+            </ul>
+          }
+          @case ('participants') {
+            <p>{{ text().publicAccess }}</p>
+            <form class="form" (submit)="add($event, event, name)">
+              <label for="karaoke-participant-name">{{ common().name }}</label>
+              <div class="actions">
+                <input
+                  #name
+                  id="karaoke-participant-name"
+                  type="text"
+                  required
+                  [maxLength]="maxNameLength"
+                  [disabled]="busy()"
+                />
+                <button class="primary" type="submit" [disabled]="busy()">
+                  {{ common().add }}
+                </button>
+              </div>
+            </form>
+            <ul class="participants">
+              @for (person of event.participants; track person.id) {
+                <li>
+                  {{ person.name }}
+                  <button type="button" [disabled]="busy()" (click)="remove(event.id, person.id)">
+                    {{ common().remove(person.name) }}
+                  </button>
+                </li>
+              } @empty {
+                <li>{{ text().noParticipants }}</li>
+              }
+            </ul>
+          }
+          @case ('programme') {
+            <p>{{ text().programmePlaceholder }}</p>
+          }
+          @case ('history') {
+            @if (event.participants.length) {
+              <form #passage class="form" (submit)="record($event, event.id, passage)">
+                <label for="karaoke-passage-clip">{{ text().selectClip }}</label>
+                <select id="karaoke-passage-clip" name="clip" required [disabled]="busy()">
+                  <option value="">{{ text().chooseClip }}</option>
+                  @for (clip of event.clips; track clip.id) {
+                    <option [value]="clip.id">
+                      {{ clip.title }}{{ clip.artist ? ' · ' + clip.artist : '' }}
+                    </option>
+                  }
+                </select>
+                <fieldset [disabled]="busy()">
+                  <legend>{{ text().singers }}</legend>
+                  @for (person of event.participants; track person.id) {
+                    <label class="singer"
+                      ><input type="checkbox" name="singers" [value]="person.id" />
+                      {{ person.name }}</label
+                    >
+                  }
+                </fieldset>
+                <button class="primary" type="submit" [disabled]="busy()">
+                  {{ text().record }}
+                </button>
+              </form>
+            } @else {
+              <p>{{ text().addBeforeRecording }}</p>
+            }
+            <ul>
+              @for (entry of history(); track entry.id) {
+                <li>
+                  <strong>{{ entry.clipTitle }}</strong>
+                  @if (entry.artist) {
+                    · {{ entry.artist }}
+                  }
+                  — {{ entry.singers.join(', ') }} · {{ dateFormat().format(entry.playedAt) }}
+                </li>
+              } @empty {
+                <li>{{ text().noHistory }}</li>
+              }
+            </ul>
+          }
+        }
+      </section>
+    } @else {
+      <p role="status">{{ text().missingEvent }}</p>
+    }
+  } @else if (current.status === 'loading') {
+    <p role="status">{{ text().loading }}</p>
+  } @else {
+    <p role="alert">{{ text()[current.status] }}</p>
+  }
+</section>

@@ -1,0 +1,90 @@
+.event-page {
+  display: grid;
+  gap: 1rem;
+  margin: 0 auto;
+  max-width: 60rem;
+  padding: clamp(1.25rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+.form p {
+  margin: 0;
+}
+
+.event-page > a {
+  justify-self: start;
+  color: var(--ink);
+}
+
+.panel,
+.notice {
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.form {
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+  margin-block: 0.75rem;
+}
+
+.actions,
+.participants li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.participants {
+  display: grid;
+  gap: 0.4rem;
+  padding: 0;
+}
+
+.participants li {
+  justify-content: space-between;
+}
+
+button,
+input[type='text'],
+select,
+fieldset {
+  max-width: 100%;
+  min-width: 0;
+  padding: 0.45rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.45rem;
+  background: var(--canvas);
+  color: var(--ink);
+}
+
+button {
+  min-height: 2.5rem;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.primary {
+  border-color: var(--tile);
+  background: var(--tile);
+  color: var(--on-accent);
+  font-weight: 650;
+}
+
+.singer {
+  display: block;
+}
+
+input[type='checkbox'] {
+  accent-color: var(--tile);
+}

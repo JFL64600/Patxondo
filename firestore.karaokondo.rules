@@ -1,0 +1,25 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /karaoke-events/{eventId} {
+      function validEvent() {
+        let data = request.resource.data;
+        let fields = ['name', 'clipCount', 'clips', 'participants', 'history'];
+        return data.keys().hasAll(fields)
+          && data.keys().hasOnly(fields)
+          && data.name is string && data.name.size() > 0 && data.name.size() <= 120
+          && data.clips is list && data.clipCount is int
+          && data.clipCount > 0 && data.clipCount == data.clips.size()
+          && data.participants is list && data.history is list;
+      }
+
+      // The first version is explicitly public, including writes and deletions.
+      allow read, delete: if true;
+      allow create: if validEvent()
+        && request.resource.data.participants.size() == 0
+        && request.resource.data.history.size() == 0;
+      allow update: if validEvent()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['participants', 'history']);
+    }
+  }
+}

@@ -1,8 +1,10 @@
 # Cahier des charges — Karaokondo (Patxondo)
 
-Le prototype disponible dans Patxondo crée son catalogue à partir du dossier choisi et permet de
-jouer une soirée avec des tirages solo. L'import du classeur, le catalogue éditable, les règles de
-tirage avancées et le partage via Firestore décrivent la cible, pas le prototype.
+La V1 de Patxondo propose des évènements Firestore, un catalogue en lecture seule issu d’un
+dossier local, une liste de participants et un historique saisi manuellement. Le déroulé reste à
+définir. Les données de cette V1 sont publiques en lecture et en écriture ; les vidéos restent
+locales. Le prototype de tirage solo est conservé dans le code, hors du parcours évènement.
+Les sections suivantes décrivent la cible au-delà de cette V1.
 
 ## 1. Contexte
 

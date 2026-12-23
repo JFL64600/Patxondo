@@ -1,0 +1,10 @@
+{
+  "firestore": {
+    "rules": "firestore.karaokondo.rules",
+    "indexes": "firestore.karaokondo.indexes.json"
+  },
+  "emulators": {
+    "firestore": { "host": "127.0.0.1", "port": 8085 },
+    "ui": { "enabled": false }
+  }
+}

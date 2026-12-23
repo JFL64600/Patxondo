@@ -1,0 +1,8 @@
+{
+  "indexes": [],
+  "fieldOverrides": [
+    { "collectionGroup": "karaoke-events", "fieldPath": "clips", "indexes": [] },
+    { "collectionGroup": "karaoke-events", "fieldPath": "participants", "indexes": [] },
+    { "collectionGroup": "karaoke-events", "fieldPath": "history", "indexes": [] }
+  ]
+}

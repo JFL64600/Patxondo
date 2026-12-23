@@ -20,8 +20,14 @@ export const routes: Routes = [
   },
   {
     path: 'karaokondo',
+    pathMatch: 'full',
     loadComponent: () =>
-      import('./tools/karaokondo/karaokondo').then((module) => module.Karaokondo),
+      import('./tools/karaokondo/karaoke-events').then((module) => module.KaraokeEvents),
+  },
+  {
+    path: 'karaokondo/events/:id',
+    loadComponent: () =>
+      import('./tools/karaokondo/karaoke-event-detail').then((module) => module.KaraokeEventDetail),
   },
   { path: '**', redirectTo: '' },
 ];

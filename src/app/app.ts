@@ -53,7 +53,7 @@ export class App {
   protected readonly toolName = computed(() => {
     const url = this.url();
     if (/^\/plakondo(?:\/|\?|#|$)/.test(url)) return 'Plakondo';
-    if (/^\/karaokondo(?:\?|#|$)/.test(url)) return 'Karaokondo';
+    if (/^\/karaokondo(?:\/|\?|#|$)/.test(url)) return 'Karaokondo';
     return null;
   });
   protected readonly isEventDetail = computed(() =>

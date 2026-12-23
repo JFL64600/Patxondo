@@ -1,7 +1,7 @@
 <section class="events-page" [attr.aria-label]="text().title">
   <div class="page-heading">
-    <h1>{{ text().title }}</h1>
-    @if (!creating()) {
+    <h1>{{ heading() ?? text().title }}</h1>
+    @if (canCreate() && !creating()) {
       <button class="primary-button" type="button" (click)="create.emit()">
         <span aria-hidden="true">+</span> {{ text().create }}
       </button>
@@ -73,7 +73,7 @@
       </span>
       <h2>{{ text().empty }}</h2>
       <p>{{ text().emptyHint }}</p>
-      @if (!creating()) {
+      @if (canCreate() && !creating()) {
         <button class="secondary-button" type="button" (click)="create.emit()">
           <span aria-hidden="true">+</span> {{ text().create }}
         </button>

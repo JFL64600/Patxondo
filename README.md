@@ -8,16 +8,43 @@ Planned improvements are tracked in the [Plakondo requirements](docs/cahier-des-
 
 ## Karaokondo
 
-Open **Karaokondo** from the portal or at `/karaokondo`. Choose a local folder of videos and add
-the people present to start a karaoke session. The prototype lists supported videos in the folder
-and its subfolders; name files `Artist - Title.mp4` to show both fields at the draw. Each completed
-song goes into the night's history. Use **Nouvelle soirée** to clear the history and singer rotation
-without losing the participant list.
+Open **Karaokondo** at `/karaokondo`. Create an event from a local video folder, manage participants,
+and record passages manually. Only clip metadata is saved online; the original videos and folder
+access stay local. Select the folder again after a reload if you want to check local availability.
+The draw prototype is preserved in the code but is not part of this event workflow.
 
-Videos are played from local files, never uploaded. The browser remembers participants and history;
-an inconsistent saved session is reported instead of loading it. Choose the video folder again
-after reloading. The [Karaokondo requirements](docs/cahier-des-charges-karaoke.md)
-describe the planned Excel import, shared catalogue and advanced draw rules.
+**Public access:** anyone can read, modify or delete event data without signing in. Use nicknames
+rather than full names and do not enter sensitive information.
+
+Karaokondo uses the dedicated `karaokondo` Firebase project, including during `npm start`, so
+local tests write shared data. To work on isolated data instead, start the emulator (Firebase CLI
+and a supported Java version required), then run
+`localStorage.setItem('karaokondo.emulator', 'on')` in the browser console on
+`http://localhost:4200` and reload. Remove that key to return to the shared project.
+
+```shell
+firebase emulators:start --only firestore --project demo-karaokondo --config firebase.karaokondo.json
+npm start
+```
+
+With Chrome installed, run the browser smoke test against an isolated emulator:
+
+```shell
+npm run build -- --configuration development
+firebase emulators:exec --only firestore --project demo-karaokondo --config firebase.karaokondo.json "node --test e2e/karaokondo-emulator.mjs"
+```
+
+The `karaokondo` project configuration is in `karaoke-events.repository.ts`. Apply its rules and
+indexes to that project only, never to Plakondo:
+
+```shell
+firebase deploy --only firestore --project karaokondo --config firebase.karaokondo.json
+```
+
+One event, including its catalogue and history, fits in a single Firestore document
+(maximum 1 MiB); deletion is atomic and never touches local files.
+
+The [Karaokondo requirements](docs/cahier-des-charges-karaoke.md) also describe future features.
 
 ## Development
 

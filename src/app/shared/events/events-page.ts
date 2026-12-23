@@ -17,6 +17,8 @@ export interface EventListItem {
   styleUrl: './events-page.css',
 })
 export class EventsPage {
+  readonly heading = input<string>();
+  readonly canCreate = input(true);
   readonly events = input.required<readonly EventListItem[]>();
   readonly creating = input(false);
   readonly loading = input(false);

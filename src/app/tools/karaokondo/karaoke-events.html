@@ -1,0 +1,55 @@
+@let status = state().status;
+<section class="event-page">
+  <app-events-page
+    heading="Karaokondo"
+    [events]="events()"
+    [creating]="creating()"
+    [canCreate]="status === 'ready'"
+    [canRemove]="true"
+    [removing]="busy()"
+    [loading]="status === 'loading'"
+    [error]="status === 'unconfigured' || status === 'loadError' ? text()[status] : null"
+    (create)="setCreating(true)"
+    (remove)="remove($event)"
+  >
+    <p class="notice">{{ text().publicAccess }}</p>
+    @if (writeError(); as error) {
+      <p class="notice" role="alert">{{ text()[error] }}</p>
+    }
+    @if (creating()) {
+      <form class="panel form" (submit)="create($event, name.value)">
+        <label for="karaoke-event-name">{{ text().eventName }}</label>
+        <input
+          #name
+          id="karaoke-event-name"
+          type="text"
+          required
+          maxlength="120"
+          [disabled]="busy()"
+        />
+        <p>{{ text().privacy }}</p>
+        <input #folder type="file" webkitdirectory hidden (change)="chooseFolder(folder)" />
+        <div class="actions">
+          <button type="button" [disabled]="busy()" (click)="folder.click()">
+            {{ common().chooseFolder }}
+          </button>
+          <span role="status">
+            @if (clips(); as selection) {
+              {{ selection.length ? text().clipCount(selection.length) : common().folderEmpty }}
+            } @else {
+              {{ common().noVideos }}
+            }
+          </span>
+        </div>
+        <div class="actions">
+          <button class="primary" type="submit" [disabled]="busy() || !clips()?.length">
+            {{ text().create }}
+          </button>
+          <button type="button" [disabled]="busy()" (click)="setCreating(false)">
+            {{ text().cancel }}
+          </button>
+        </div>
+      </form>
+    }
+  </app-events-page>
+</section>
