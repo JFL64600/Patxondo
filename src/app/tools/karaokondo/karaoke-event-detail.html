@@ -7,8 +7,8 @@
         [tabs]="tabItems()"
         [label]="text().sections"
         [active]="tab()"
-        (activeChange)="tab.set($event); error.set(null)"
-        (tabAction)="refresh(event, folder)"
+        (activeChange)="selectTab($event)"
+        (tabAction)="tabAction($event, event, folder)"
       />
       @if (error(); as issue) {
         @if (issue.id === event.id) {
@@ -32,6 +32,7 @@
       }
       <section
         class="panel"
+        [class.programme-layout]="tab() === 'programme'"
         role="tabpanel"
         [id]="'event-panel-' + tab()"
         [attr.aria-labelledby]="'event-tab-' + tab()"
@@ -50,52 +51,97 @@
             </ul>
           }
           @case ('participants') {
-            <form class="form" (submit)="add($event, event, name)">
-              <label for="karaoke-participant-name">{{ common().name }}</label>
-              <div class="actions">
-                <input
-                  #name
-                  id="karaoke-participant-name"
-                  type="text"
-                  required
-                  [maxLength]="maxNameLength"
-                  [disabled]="busy()"
-                />
-                <button class="primary" type="submit" [disabled]="busy()">
-                  {{ common().add }}
-                </button>
-              </div>
-            </form>
             <ul class="participants">
               @for (person of event.participants; track person.id) {
                 <li>
-                  {{ person.name }}
-                  <button type="button" [disabled]="busy()" (click)="remove(event.id, person.id)">
-                    {{ common().remove(person.name) }}
+                  <input
+                    #name
+                    type="text"
+                    [value]="person.name"
+                    [maxLength]="maxNameLength"
+                    [readOnly]="busy()"
+                    [attr.aria-label]="text().renameParticipant(person.name)"
+                    (change)="rename(event, person, name)"
+                    (keydown.enter)="name.blur()"
+                  />
+                  <button
+                    type="button"
+                    class="participant-remove"
+                    [disabled]="busy()"
+                    [attr.aria-label]="common().remove(person.name)"
+                    (click)="remove(event.id, person.id)"
+                  >
+                    <span aria-hidden="true">−</span>
                   </button>
                 </li>
-              } @empty {
+              }
+              @if (addingFor() === event.id) {
+                <li #draftRow (focusout)="addOnLeave($event, event, draftRow, addName)">
+                  <input
+                    #addName
+                    type="text"
+                    [placeholder]="common().name"
+                    [attr.aria-label]="common().name"
+                    [maxLength]="maxNameLength"
+                    [readOnly]="busy()"
+                    (keydown.enter)="add(event, addName)"
+                  />
+                  <button
+                    type="button"
+                    class="participant-remove"
+                    [disabled]="busy()"
+                    [attr.aria-label]="text().cancelParticipant"
+                    (mousedown)="$event.preventDefault()"
+                    (click)="cancelAdd()"
+                  >
+                    <span aria-hidden="true">−</span>
+                  </button>
+                </li>
+              } @else if (!event.participants.length) {
                 <li>{{ text().noParticipants }}</li>
               }
             </ul>
           }
           @case ('programme') {
-            <p>{{ text().programmePlaceholder }}</p>
-          }
-          @case ('history') {
+            @let canAdd = !busy() && canSchedule(event);
             @if (event.participants.length) {
-              <form #passage class="form" (submit)="record($event, event.id, passage)">
-                <label for="karaoke-passage-clip">{{ text().selectClip }}</label>
-                <select id="karaoke-passage-clip" name="clip" required [disabled]="busy()">
-                  <option value="">{{ text().chooseClip }}</option>
-                  @for (clip of event.clips; track clip.id) {
-                    <option [value]="clip.id">
-                      {{ clip.title }}{{ clip.artist ? ' · ' + clip.artist : '' }}
-                    </option>
-                  }
-                </select>
-                <fieldset [disabled]="busy()">
-                  <legend>{{ text().singers }}</legend>
+              <form
+                #passage
+                class="form"
+                (change)="updatePassageSelection(passage)"
+                (submit)="schedule($event, event.id, passage)"
+              >
+                <div class="clip-select">
+                  <select
+                    name="clip"
+                    required
+                    [disabled]="busy()"
+                    [attr.aria-label]="text().selectClip"
+                  >
+                    <option value="">{{ text().chooseClip }}</option>
+                    @for (clip of event.clips; track clip.id) {
+                      <option [value]="clip.id">
+                        {{ clip.title }}{{ clip.artist ? ' · ' + clip.artist : '' }}
+                      </option>
+                    }
+                  </select>
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <g fill="currentColor">
+                      <circle cx="3" cy="6" r="1.1" />
+                      <circle cx="3" cy="12" r="1.1" />
+                      <circle cx="3" cy="18" r="1.1" />
+                    </g>
+                    <path
+                      d="M8 6h13M8 12h7M8 18h3m3-1 2.5 2.5L22 14"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="2"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                    />
+                  </svg>
+                </div>
+                <fieldset [disabled]="busy()" [attr.aria-label]="text().singers">
                   @for (person of event.participants; track person.id) {
                     <label class="singer"
                       ><input type="checkbox" name="singers" [value]="person.id" />
@@ -103,13 +149,54 @@
                     >
                   }
                 </fieldset>
-                <button class="primary" type="submit" [disabled]="busy()">
-                  {{ text().record }}
+                <button
+                  class="schedule-passage"
+                  type="submit"
+                  [class.primary]="canAdd"
+                  [disabled]="!canAdd"
+                  [attr.aria-label]="text().schedulePassage"
+                  [title]="text().schedulePassage"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
                 </button>
               </form>
             } @else {
-              <p>{{ text().addBeforeRecording }}</p>
+              <p>{{ text().addBeforeScheduling }}</p>
             }
+            <ul class="programme">
+              @for (entry of event.programme; track entry.id; let first = $first) {
+                <li>
+                  <button
+                    type="button"
+                    class="finish-passage"
+                    [class.primary]="first"
+                    [disabled]="busy() || !first"
+                    [attr.aria-label]="text().finishPassage"
+                    [title]="text().finishPassage"
+                    (click)="finish(event.id, entry.id)"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <rect x="9" y="2" width="6" height="12" rx="3" />
+                      <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6" />
+                    </svg>
+                  </button>
+                  <span>
+                    <strong class="passage-singers">{{ entry.singers.join(', ') }}</strong>
+                    —
+                    <strong>{{ entry.clipTitle }}</strong>
+                    @if (entry.artist) {
+                      · <span>{{ entry.artist }}</span>
+                    }
+                  </span>
+                </li>
+              } @empty {
+                <li>{{ text().noPlannedPassages }}</li>
+              }
+            </ul>
+          }
+          @case ('history') {
             <ul>
               @for (entry of history(); track entry.id) {
                 <li>

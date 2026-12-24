@@ -6,6 +6,7 @@
     { "collectionGroup": "karaoke-events", "fieldPath": "history", "indexes": [] },
     { "collectionGroup": "events", "fieldPath": "clips", "indexes": [] },
     { "collectionGroup": "events", "fieldPath": "participants", "indexes": [] },
+    { "collectionGroup": "events", "fieldPath": "programme", "indexes": [] },
     { "collectionGroup": "events", "fieldPath": "history", "indexes": [] }
   ]
 }

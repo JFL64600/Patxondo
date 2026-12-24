@@ -18,6 +18,15 @@ in Chrome and Edge the folder access is remembered in this browser's IndexedDB s
 needs no selection (the browser may ask to confirm read access). Elsewhere, or on another device,
 refreshing asks for the folder again and rejects any folder with a different name.
 The draw prototype is preserved in the code but is not part of this event workflow.
+In **Participants**, fields sit side by side and wrap onto the next line as needed.
+**+** adds an empty field at the end of the list. Enter a name and press Enter or leave the
+entry to save. Edit an existing name directly in its field and press Enter or leave the field to
+save. **−** cancels a new entry or removes an existing participant. Existing passages keep their
+recorded names. In **Déroulé**, choose a clip and its singers to add an undated passage. The
+form takes one third of the available width and the list takes the rest, stacking below the
+form on narrow screens. Use **+** to add a passage and the microphone on the first row to move
+that passage to **Historique**, dated at the time of completion. The next microphone then becomes
+active.
 
 **Public access:** anyone can read, modify or delete event data without signing in. Use nicknames
 rather than full names and do not enter sensitive information.
@@ -41,18 +50,19 @@ firebase emulators:exec --only firestore --project demo-karaokondo --config fire
 ```
 
 The `karaokondo` project configuration is in `karaoke-events.repository.ts`. Apply its rules and
-indexes to that project only, never to Plakondo:
+indexes to that project only, never to Plakondo. Apply the updated rules before using **Déroulé**
+on the shared project; existing events do not need a data migration.
 
 ```shell
 firebase deploy --only firestore --project karaokondo --config firebase.karaokondo.json
 ```
 
-To keep each document under Firestore's 1 MiB limit, the rules and the repository cap an event at
-3,000 clips, 200 participants and 2,000 history entries (`MAX_CLIPS`, `MAX_PARTICIPANTS` and
-`MAX_HISTORY` in `karaoke-events.repository.ts`); change both together.
+To limit document growth, the rules and the repository cap an event at 3,000 clips, 200
+participants, 200 planned passages and 2,000 history entries (`MAX_CLIPS`, `MAX_PARTICIPANTS`,
+`MAX_PROGRAMME` and `MAX_HISTORY` in `karaoke-events.repository.ts`); change both together.
 
 Each event is stored at `events/{id}` in the dedicated Karaokondo project, with a UUID v4
-as its Firestore document ID and in its URL. The event, including its catalogue and history,
+as its Firestore document ID and in its URL. The event, including its catalogue, programme and history,
 fits in a single Firestore document (maximum 1 MiB); deletion is atomic and never touches
 local files. The legacy `karaoke-events` collection is read-only for clients and is no longer
 used by the current app. Existing documents must be copied with administrative access into

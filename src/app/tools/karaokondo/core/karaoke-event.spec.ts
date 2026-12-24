@@ -1,6 +1,6 @@
 import {
-  createPassage,
   mergeClips,
+  planPassage,
   scanClips,
   selectedFolderName,
   type KaraokeEvent,
@@ -18,6 +18,7 @@ describe('Karaokondo events', () => {
       { id: 'a', name: 'Ane' },
       { id: 'j', name: 'Jon' },
     ],
+    programme: [],
     history: [],
   };
 
@@ -40,16 +41,15 @@ describe('Karaokondo events', () => {
     });
   });
 
-  it('keeps the names of all singers in the passage and rejects a stale participant selection', () => {
-    const entry = createPassage(event, clip.id, ['a', 'j'], 'passage', 1000);
-    const updated = { ...event, history: [entry], participants: [event.participants[0]] };
-    expect(updated.history[0]).toEqual({
+  it('plans a passage without a date and rejects a stale participant selection', () => {
+    const entry = planPassage(event, clip.id, ['a', 'j'], 'passage');
+    const updated = { ...event, programme: [entry], participants: [event.participants[0]] };
+    expect(updated.programme[0]).toEqual({
       id: 'passage',
       clipTitle: 'Titre',
       artist: 'Artiste',
       singers: ['Ane', 'Jon'],
-      playedAt: 1000,
     });
-    expect(() => createPassage(updated, clip.id, ['a', 'j'], 'other', 2000)).toThrow();
+    expect(() => planPassage(updated, clip.id, ['a', 'j'], 'other')).toThrow();
   });
 });

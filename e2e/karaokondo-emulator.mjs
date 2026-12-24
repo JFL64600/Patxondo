@@ -106,24 +106,223 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
     data.clips.arrayValue.values.map(({ mapValue }) => mapValue.fields.id.stringValue);
   assert.ok(clipIds(refreshed).includes(clipIds(fields)[0]), 'Unchanged clips keep their ID');
 
-  await page.getByRole('tab', { name: 'Participants' }).click();
+  const addParticipant = page.getByRole('button', { name: 'Ajouter un participant' });
+  const participantName = page.getByRole('textbox', { name: 'Nom du participant', exact: true });
+  const participantInputs = page.locator('.participants').getByRole('textbox');
+  const openDraft = async () => {
+    await addParticipant.click();
+    await page.waitForFunction(() =>
+      document.activeElement?.matches('.participants li:last-child input'),
+    );
+    assert.equal(await participantInputs.last().getAttribute('aria-label'), 'Nom du participant');
+  };
+  assert.equal(await participantName.count(), 0);
+  await openDraft();
+  assert.equal(await page.getByRole('button', { name: 'Ajouter', exact: true }).count(), 0);
+  await participantName.fill('À annuler');
+  await page.getByRole('button', { name: 'Annuler l’ajout du participant' }).click();
+  await participantName.waitFor({ state: 'detached' });
+
   for (const name of ['Ane', 'Jon']) {
-    await page.getByLabel('Nom du participant').fill(name);
-    await page.getByRole('button', { name: 'Ajouter' }).click();
+    await openDraft();
+    if (name === 'Jon') {
+      const size = (input) =>
+        input.evaluate(({ offsetWidth, offsetHeight }) => [offsetWidth, offsetHeight]);
+      const ane = page.getByRole('textbox', { name: 'Modifier le nom de Ane' });
+      assert.deepEqual(await size(ane), await size(participantName));
+    }
+    await participantName.fill(name);
+    await participantName.press(name === 'Ane' ? 'Enter' : 'Shift+Tab');
     await page.getByRole('button', { name: `Retirer ${name}` }).waitFor();
+    await participantName.waitFor({ state: 'detached' });
   }
-  await page.getByRole('tab', { name: 'Déroulé' }).click();
-  await page.getByText('Le déroulé de la soirée sera défini plus tard.').waitFor();
-  await page.getByRole('tab', { name: 'Historique' }).click();
-  await page.getByLabel('Clip du passage').selectOption({ label: 'Chanson · Artiste' });
-  await page.getByLabel('Ane', { exact: true }).check();
+  assert.deepEqual(
+    await participantInputs.evaluateAll((inputs) => inputs.map((input) => input.value)),
+    ['Ane', 'Jon'],
+  );
+  await openDraft();
+  const layout = () =>
+    page.locator('.participants li').evaluateAll((entries) =>
+      entries.map(({ offsetLeft, offsetTop, offsetWidth, offsetHeight }) => ({
+        x: offsetLeft,
+        y: offsetTop,
+        size: [offsetWidth, offsetHeight],
+      })),
+    );
+  const viewport = page.viewportSize();
+  const wide = await layout();
+  assert.equal(wide[2].y, wide[0].y);
+  assert.ok(wide[2].x > wide[1].x && wide[1].x > wide[0].x);
+
+  await page.setViewportSize({ ...viewport, width: 640 });
+  const wrapped = await layout();
+  assert.equal(wrapped[1].y, wrapped[0].y);
+  assert.ok(wrapped[2].y > wrapped[1].y);
+  assert.equal(wrapped[2].x, wrapped[0].x);
+  assert.deepEqual(
+    wrapped.map(({ size }) => size),
+    wide.map(({ size }) => size),
+  );
+
+  await page.setViewportSize(viewport);
+  await page.getByRole('button', { name: 'Annuler l’ajout du participant' }).click();
+  const programme = page.getByRole('tab', { name: 'Déroulé' });
+  const history = page.getByRole('tab', { name: 'Historique' });
+  const clipSelect = page.getByLabel('Clip du passage');
+  const schedule = page.getByRole('button', { name: 'Ajouter au déroulé' });
+  const duet = page.getByRole('listitem').filter({ hasText: /Ane, Jon/ });
+  const solo = page.getByRole('listitem').filter({ hasText: /Nouveau · Autre/ });
+  await programme.click();
+  await page.getByText('Aucun passage prévu.').waitFor();
+  const aneSinger = page.getByLabel('Ane', { exact: true });
+  const disabledSchedule = schedule.and(page.locator('button:disabled'));
+  const enabledSchedule = schedule.and(page.locator('button:enabled'));
+  await disabledSchedule.waitFor();
+  await aneSinger.check();
+  await disabledSchedule.waitFor();
+  await clipSelect.selectOption({ label: 'Chanson · Artiste' });
+  await enabledSchedule.waitFor();
+  await aneSinger.uncheck();
+  await disabledSchedule.waitFor();
+  await aneSinger.check();
+  await enabledSchedule.waitFor();
+  await clipSelect.selectOption('');
+  await disabledSchedule.waitFor();
+  await clipSelect.selectOption({ label: 'Chanson · Artiste' });
   await page.getByLabel('Jon', { exact: true }).check();
-  await page.getByRole('button', { name: 'Enregistrer le passage' }).click();
-  await page.getByText(/Ane, Jon/).waitFor();
+  await schedule.click();
+  await duet.waitFor();
+  await duet.getByText('Ane, Jon — Chanson · Artiste', { exact: true }).waitFor();
+  await duet.getByRole('button', { name: 'Terminer le passage' }).locator('svg').waitFor();
+  await clipSelect.and(page.locator('select:enabled')).waitFor();
+  assert.ok(await schedule.isDisabled());
+  assert.equal(await clipSelect.inputValue(), '');
+  assert.equal(await aneSinger.isChecked(), false);
+  await clipSelect.selectOption({ label: 'Nouveau · Autre' });
+  await page.getByLabel('Ane', { exact: true }).check();
+  await schedule.click();
+  await solo.waitFor();
+
+  for (let index = 1; index <= 15; index++) {
+    const name = `Participant ${index}`;
+    await openDraft();
+    await participantName.fill(name);
+    await participantName.press('Enter');
+    await page.getByRole('button', { name: `Retirer ${name}`, exact: true }).waitFor();
+    await participantName.waitFor({ state: 'detached' });
+  }
+  await programme.click();
+  const programmePanel = page.getByRole('tabpanel', { name: 'Déroulé' });
+  await programmePanel.getByRole('checkbox', { name: 'Participant 15', exact: true }).waitFor();
+  assert.equal(await programmePanel.getByRole('checkbox').count(), 17);
+  const programmeLayout = () =>
+    Promise.all([
+      programmePanel.locator('form').boundingBox(),
+      programmePanel.getByRole('list').boundingBox(),
+    ]);
+  const assertAlignedControls = async (form) => {
+    const [clipBox, singersBox, addBox] = await Promise.all([
+      clipSelect.boundingBox(),
+      programmePanel.locator('fieldset').boundingBox(),
+      schedule.boundingBox(),
+    ]);
+    assert.equal(singersBox.x, clipBox.x);
+    assert.equal(singersBox.width, clipBox.width);
+    assert.equal(clipBox.width, form.width);
+    assert.equal(addBox.x + addBox.width, singersBox.x + singersBox.width);
+  };
+  const [formWide, listWide] = await programmeLayout();
+  assert.equal(formWide.y, listWide.y);
+  assert.ok(listWide.x >= formWide.x + formWide.width);
+  assert.ok(Math.abs(listWide.width - 2 * formWide.width) < 1);
+  await assertAlignedControls(formWide);
+
+  await page.setViewportSize({ ...viewport, width: 640 });
+  const [formNarrow, listNarrow] = await programmeLayout();
+  assert.equal(formNarrow.x, listNarrow.x);
+  assert.equal(formNarrow.width, listNarrow.width);
+  assert.ok(listNarrow.y >= formNarrow.y + formNarrow.height);
+  await assertAlignedControls(formNarrow);
+  await page.setViewportSize(viewport);
+
+  const scheduled = (await (await fetch(documentUrl)).json()).fields;
+  const pending = scheduled.programme.arrayValue.values.map(({ mapValue }) => mapValue.fields);
+  assert.equal(pending.length, 2);
+  assert.ok(pending.every((entry) => !('playedAt' in entry)));
+  await page.reload();
+  await history.click();
+  await page.getByText('Aucun passage enregistré.').waitFor();
+  assert.equal(await clipSelect.count(), 0);
+  await programme.click();
+  await duet.waitFor();
+  await solo.waitFor();
+
+  const finishFirst = duet.getByRole('button', { name: 'Terminer le passage' });
+  const finishNext = solo.getByRole('button', { name: 'Terminer le passage' });
+  const [microphoneBox, passageBox] = await Promise.all([
+    finishFirst.boundingBox(),
+    duet.getByText('Ane, Jon — Chanson · Artiste', { exact: true }).boundingBox(),
+  ]);
+  assert.ok(microphoneBox.x + microphoneBox.width <= passageBox.x);
+  assert.ok(await finishFirst.isEnabled());
+  assert.ok(await finishNext.isDisabled());
+  const buttonColors = (button) =>
+    button.evaluate((element) => {
+      const { color, backgroundColor, borderColor, opacity } = getComputedStyle(element);
+      return { color, backgroundColor, borderColor, opacity };
+    });
+  assert.deepEqual(await buttonColors(disabledSchedule), await buttonColors(finishNext));
+
+  const finishingAt = Date.now();
+  await finishFirst.click();
+  await duet.waitFor({ state: 'detached' });
+  await finishNext.and(page.locator('button:enabled')).waitFor();
+  await history.click();
+  await duet.waitFor();
+  assert.equal(await solo.count(), 0);
+  const finished = (await (await fetch(documentUrl)).json()).fields;
+  const [entry] = finished.history.arrayValue.values.map(({ mapValue }) => mapValue.fields);
+  const playedAt = Number(entry.playedAt.integerValue);
+  assert.equal(entry.id.stringValue, pending[0].id.stringValue);
+  assert.ok(playedAt >= finishingAt && playedAt <= Date.now());
+  assert.equal(finished.programme.arrayValue.values.length, 1);
+  await duet
+    .getByText(
+      new Intl.DateTimeFormat('fr', { dateStyle: 'medium', timeStyle: 'short' }).format(playedAt),
+      { exact: false },
+    )
+    .waitFor();
 
   await page.getByRole('tab', { name: 'Participants' }).click();
-  await page.getByRole('button', { name: 'Retirer Jon' }).click();
-  await page.getByRole('button', { name: 'Retirer Jon' }).waitFor({ state: 'hidden' });
+  const jon = page.getByRole('textbox', { name: 'Modifier le nom de Jon' });
+  const participantId = async (name) => {
+    const { fields } = await (await fetch(documentUrl)).json();
+    return fields.participants.arrayValue.values
+      .map(({ mapValue }) => mapValue.fields)
+      .find((person) => person.name.stringValue === name)?.id.stringValue;
+  };
+  const jonId = await participantId('Jon');
+  assert.ok(jonId);
+  await jon.fill('ANÉ');
+  await jon.press('Enter');
+  await page.getByRole('alert').filter({ hasText: 'Ce nom est déjà dans la liste.' }).waitFor();
+  assert.equal(await jon.inputValue(), 'Jon');
+  await jon.fill('  Jokin  ');
+  await jon.press('Tab');
+  const jokin = page.getByRole('textbox', { name: 'Modifier le nom de Jokin' });
+  await jokin.waitFor();
+  assert.equal(await participantId('Jokin'), jonId);
+  await page.reload();
+  await page.getByRole('tab', { name: 'Participants' }).click();
+  assert.equal(await jokin.inputValue(), 'Jokin');
+  const removeJokin = page.getByRole('button', { name: 'Retirer Jokin' });
+  assert.equal((await removeJokin.textContent()).trim(), '−');
+  const [nameBox, removeBox] = await Promise.all([jokin.boundingBox(), removeJokin.boundingBox()]);
+  assert.equal(removeBox.x, nameBox.x + nameBox.width, 'The button touches the name field');
+  assert.equal(removeBox.y, nameBox.y);
+  assert.equal(removeBox.height, nameBox.height);
+  await removeJokin.click();
+  await jokin.waitFor({ state: 'detached' });
   await page.reload();
   await page.getByRole('tab', { name: 'Historique' }).click();
   await page.getByText(/Ane, Jon/).waitFor();

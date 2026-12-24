@@ -3,6 +3,8 @@ import { Component, ElementRef, input, model, output, viewChildren } from '@angu
 /** Icon button attached to a tab, such as refreshing the tab's content. */
 export interface EventTabAction {
   readonly label: string;
+  readonly icon?: 'plus';
+  readonly expanded?: boolean;
   readonly disabled?: boolean;
   readonly busy?: boolean;
 }
@@ -44,12 +46,17 @@ export interface EventTab<T extends string = string> {
               [title]="action.label"
               [disabled]="action.disabled"
               [attr.aria-busy]="action.busy || null"
+              [attr.aria-expanded]="action.expanded ?? null"
               (click)="tabAction.emit(tab.id)"
               (keydown)="$event.stopPropagation()"
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" [class.spinning]="action.busy">
-                <path d="M20 11a8 8 0 1 0-2.3 5.6" />
-                <path d="M20 4v7h-7" />
+                @if (action.icon === 'plus') {
+                  <path d="M12 5v14M5 12h14" />
+                } @else {
+                  <path d="M20 11a8 8 0 1 0-2.3 5.6" />
+                  <path d="M20 4v7h-7" />
+                }
               </svg>
             </button>
           }

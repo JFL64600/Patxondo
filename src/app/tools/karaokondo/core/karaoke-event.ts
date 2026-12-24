@@ -12,11 +12,14 @@ export interface KaraokeParticipant {
   readonly name: string;
 }
 
-export interface KaraokePassage {
+export interface KaraokePlannedPassage {
   readonly id: string;
   readonly clipTitle: string;
   readonly artist: string;
   readonly singers: readonly string[];
+}
+
+export interface KaraokePassage extends KaraokePlannedPassage {
   readonly playedAt: number;
 }
 
@@ -30,6 +33,7 @@ export interface KaraokeEvent extends KaraokeEventSummary {
   readonly sourceFolder: string;
   readonly clips: readonly KaraokeClip[];
   readonly participants: readonly KaraokeParticipant[];
+  readonly programme: readonly KaraokePlannedPassage[];
   readonly history: readonly KaraokePassage[];
 }
 
@@ -68,13 +72,12 @@ export function mergeClips(
   return { clips, added: clips.length - kept, removed: current.length - kept };
 }
 
-export function createPassage(
+export function planPassage(
   event: KaraokeEvent,
   clipId: string,
   participantIds: readonly string[],
   id: string,
-  playedAt: number,
-): KaraokePassage {
+): KaraokePlannedPassage {
   const clip = event.clips.find((item) => item.id === clipId);
   const selectedIds = new Set(participantIds);
   const singers = event.participants.filter((person) => selectedIds.has(person.id));
@@ -86,6 +89,5 @@ export function createPassage(
     clipTitle: clip.title,
     artist: clip.artist,
     singers: singers.map(({ name }) => name),
-    playedAt,
   };
 }
