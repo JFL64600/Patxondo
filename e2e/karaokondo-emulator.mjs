@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -57,11 +58,25 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   assert.match(eventId, /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   const documentsUrl = `http://${process.env.FIRESTORE_EMULATOR_HOST}/v1/projects/demo-karaokondo/databases/(default)/documents`;
   const documentUrl = `${documentsUrl}/events/${eventId}`;
+  const patch = (url, fields) =>
+    fetch(
+      `${url}?${new URLSearchParams(Object.keys(fields).map((key) => ['updateMask.fieldPaths', key]))}`,
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields }),
+      },
+    );
+  const stringValue = (value) => ({ stringValue: value });
+  const integerValue = (value) => ({ integerValue: `${value}` });
+  const mapValue = (fields) => ({ mapValue: { fields } });
+  const arrayValue = (values) => ({ arrayValue: { values } });
   const created = await fetch(documentUrl);
   assert.equal(created.status, 200);
   const { fields } = await created.json();
   const sourceFolder = basename(folder);
   assert.equal(fields.sourceFolder.stringValue, sourceFolder);
+  assert.deepEqual(fields.nextParticipantId, integerValue(1));
   for (const path of ['events/not-a-guid', `karaoke-events/${eventId}`]) {
     const invalid = await fetch(`${documentsUrl}/${path}?currentDocument.exists=false`, {
       method: 'PATCH',
@@ -123,6 +138,8 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   await page.getByRole('button', { name: 'Annuler l’ajout du participant' }).click();
   await participantName.waitFor({ state: 'detached' });
 
+  const programme = page.getByRole('tab', { name: 'Déroulé' });
+  const draw = page.getByRole('button', { name: 'Tirer au sort' });
   for (const name of ['Ane', 'Jon']) {
     await openDraft();
     if (name === 'Jon') {
@@ -135,6 +152,11 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
     await participantName.press(name === 'Ane' ? 'Enter' : 'Shift+Tab');
     await page.getByRole('button', { name: `Retirer ${name}` }).waitFor();
     await participantName.waitFor({ state: 'detached' });
+    if (name === 'Ane') {
+      await programme.click();
+      await page.getByLabel('Clip du passage').waitFor();
+      assert.equal(await draw.count(), 0);
+    }
   }
   assert.deepEqual(
     await participantInputs.evaluateAll((inputs) => inputs.map((input) => input.value)),
@@ -166,7 +188,6 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
 
   await page.setViewportSize(viewport);
   await page.getByRole('button', { name: 'Annuler l’ajout du participant' }).click();
-  const programme = page.getByRole('tab', { name: 'Déroulé' });
   const history = page.getByRole('tab', { name: 'Historique' });
   const clipSelect = page.getByLabel('Clip du passage');
   const schedule = page.getByRole('button', { name: 'Ajouter au déroulé' });
@@ -248,7 +269,9 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   const scheduled = (await (await fetch(documentUrl)).json()).fields;
   const pending = scheduled.programme.arrayValue.values.map(({ mapValue }) => mapValue.fields);
   assert.equal(pending.length, 2);
-  assert.ok(pending.every((entry) => !('playedAt' in entry)));
+  assert.ok(pending.every((entry) => !('playedAt' in entry) && !('singers' in entry)));
+  assert.deepEqual(pending[0].singerIds, arrayValue([integerValue(1), integerValue(2)]));
+  assert.deepEqual(pending[1].singerIds, arrayValue([integerValue(1)]));
   await page.reload();
   await history.click();
   await page.getByText('Aucun passage enregistré.').waitFor();
@@ -259,11 +282,19 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
 
   const finishFirst = duet.getByRole('button', { name: 'Terminer le passage' });
   const finishNext = solo.getByRole('button', { name: 'Terminer le passage' });
-  const [microphoneBox, passageBox] = await Promise.all([
+  const removeDuet = duet.getByRole('button', {
+    name: 'Retirer du déroulé : Chanson — Ane, Jon',
+    exact: true,
+  });
+  const [microphoneBox, passageBox, removePassageBox] = await Promise.all([
     finishFirst.boundingBox(),
     duet.getByText('Ane, Jon — Chanson · Artiste', { exact: true }).boundingBox(),
+    removeDuet.boundingBox(),
   ]);
   assert.ok(microphoneBox.x + microphoneBox.width <= passageBox.x);
+  assert.ok(passageBox.x + passageBox.width <= removePassageBox.x);
+  assert.equal((await removeDuet.textContent()).trim(), '−');
+  assert.equal(await duet.getByRole('textbox').count(), 0);
   assert.ok(await finishFirst.isEnabled());
   assert.ok(await finishNext.isDisabled());
   const buttonColors = (button) =>
@@ -284,25 +315,38 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   const [entry] = finished.history.arrayValue.values.map(({ mapValue }) => mapValue.fields);
   const playedAt = Number(entry.playedAt.integerValue);
   assert.equal(entry.id.stringValue, pending[0].id.stringValue);
+  assert.deepEqual(entry.singers, arrayValue([stringValue('Ane'), stringValue('Jon')]));
+  assert.ok(!('singerIds' in entry));
   assert.ok(playedAt >= finishingAt && playedAt <= Date.now());
   assert.equal(finished.programme.arrayValue.values.length, 1);
-  await duet
-    .getByText(
-      new Intl.DateTimeFormat('fr', { dateStyle: 'medium', timeStyle: 'short' }).format(playedAt),
-      { exact: false },
-    )
-    .waitFor();
+  const date = new Intl.DateTimeFormat('fr', { dateStyle: 'medium', timeStyle: 'short' }).format(
+    playedAt,
+  );
+  await duet.getByText(`Ane, Jon — Chanson · Artiste · ${date}`, { exact: true }).waitFor();
+
+  await programme.click();
+  await clipSelect.selectOption({ label: 'Chanson · Artiste' });
+  await page.getByLabel('Jon', { exact: true }).check();
+  await schedule.click();
+  const jonSolo = programmePanel.getByText('Jon — Chanson · Artiste', { exact: true });
+  await jonSolo.waitFor();
+  await clipSelect.and(page.locator('select:enabled')).waitFor();
+  await clipSelect.selectOption({ label: 'Chanson · Artiste' });
+  await aneSinger.check();
+  await page.getByLabel('Jon', { exact: true }).check();
+  await schedule.click();
+  await duet.waitFor();
 
   await page.getByRole('tab', { name: 'Participants' }).click();
   const jon = page.getByRole('textbox', { name: 'Modifier le nom de Jon' });
-  const participantId = async (name) => {
-    const { fields } = await (await fetch(documentUrl)).json();
+  const participantId = async (name, url = documentUrl) => {
+    const { fields } = await (await fetch(url)).json();
     return fields.participants.arrayValue.values
       .map(({ mapValue }) => mapValue.fields)
-      .find((person) => person.name.stringValue === name)?.id.stringValue;
+      .find((person) => person.name.stringValue === name)?.id.integerValue;
   };
   const jonId = await participantId('Jon');
-  assert.ok(jonId);
+  assert.equal(jonId, '2');
   await jon.fill('ANÉ');
   await jon.press('Enter');
   await page.getByRole('alert').filter({ hasText: 'Ce nom est déjà dans la liste.' }).waitFor();
@@ -315,6 +359,10 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   await page.reload();
   await page.getByRole('tab', { name: 'Participants' }).click();
   assert.equal(await jokin.inputValue(), 'Jokin');
+  await programme.click();
+  await programmePanel.getByText('Jokin — Chanson · Artiste', { exact: true }).waitFor();
+  await programmePanel.getByText('Ane, Jokin — Chanson · Artiste', { exact: true }).waitFor();
+  await page.getByRole('tab', { name: 'Participants' }).click();
   const removeJokin = page.getByRole('button', { name: 'Retirer Jokin' });
   assert.equal((await removeJokin.textContent()).trim(), '−');
   const [nameBox, removeBox] = await Promise.all([jokin.boundingBox(), removeJokin.boundingBox()]);
@@ -324,8 +372,106 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   await removeJokin.click();
   await jokin.waitFor({ state: 'detached' });
   await page.reload();
+  await programme.click();
+  await solo.waitFor();
+  await programmePanel.getByText('Ane — Chanson · Artiste', { exact: true }).waitFor();
+  assert.equal(await programmePanel.getByRole('listitem').count(), 2);
+
+  const beforeRemoval = (await (await fetch(documentUrl)).json()).fields;
+  const remaining = programmePanel
+    .getByRole('listitem')
+    .filter({ has: page.getByText('Ane — Chanson · Artiste', { exact: true }) });
+  await solo
+    .getByRole('button', { name: 'Retirer du déroulé : Nouveau — Ane', exact: true })
+    .click();
+  await solo.waitFor({ state: 'detached' });
+  await remaining
+    .getByRole('button', { name: 'Terminer le passage' })
+    .and(page.locator('button:enabled'))
+    .waitFor();
+  await page.reload();
+  await programme.click();
+  await remaining.waitFor();
+  assert.equal(await programmePanel.getByRole('listitem').count(), 1);
+  const afterRemoval = (await (await fetch(documentUrl)).json()).fields;
+  assert.deepEqual(
+    afterRemoval.programme.arrayValue.values,
+    beforeRemoval.programme.arrayValue.values.slice(1),
+  );
+  assert.deepEqual(afterRemoval.history, beforeRemoval.history);
+  assert.deepEqual(afterRemoval.participants, beforeRemoval.participants);
+
   await page.getByRole('tab', { name: 'Historique' }).click();
   await page.getByText(/Ane, Jon/).waitFor();
+
+  await programme.click();
+  await draw.click();
+  const drawn = programmePanel.getByRole('listitem').first();
+  await drawn.getByText('Nouveau', { exact: true }).waitFor();
+  const drawnSingers = await drawn.locator('.passage-singers').innerText();
+  if (drawnSingers !== 'Mélée') {
+    assert.ok(drawnSingers.split(', ').length >= 2 && drawnSingers.split(', ').length <= 5);
+  }
+  await drawn.getByRole('button', { name: 'Terminer le passage' }).click();
+  await remaining
+    .getByRole('button', { name: 'Terminer le passage' })
+    .and(page.locator('button:enabled'))
+    .waitFor();
+  await history.click();
+  await page
+    .getByRole('tabpanel', { name: 'Historique' })
+    .getByRole('listitem')
+    .first()
+    .getByText(drawnSingers, { exact: true })
+    .waitFor();
+  await programme.click();
+  await remaining.waitFor();
+  assert.equal(await draw.count(), 0);
+  await openDraft();
+  await participantName.fill('Jon');
+  await participantName.press('Enter');
+  await page.getByRole('button', { name: 'Retirer Jon' }).waitFor();
+  assert.equal(await participantId('Jon'), '18', 'Deleted IDs are not reused');
+  assert.equal((await patch(documentUrl, { nextParticipantId: integerValue(2) })).status, 403);
+  const resetSequence = await fetch(`${documentUrl}?updateMask.fieldPaths=nextParticipantId`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: {} }),
+  });
+  assert.equal(resetSequence.status, 403);
+
+  const filler = Array.from({ length: 499 }, (_, index) =>
+    mapValue({
+      ...pending[0],
+      id: stringValue(`filler-${index}`),
+      singerIds: arrayValue([integerValue(1)]),
+    }),
+  );
+  const list = programmePanel.locator('.programme-entry');
+  assert.equal((await patch(documentUrl, { programme: arrayValue(filler) })).status, 200);
+  await programme.click();
+  await list.nth(498).waitFor();
+  await clipSelect.selectOption({ label: 'Chanson · Artiste' });
+  await aneSinger.check();
+  await enabledSchedule.waitFor();
+  await schedule.click();
+  await list.nth(499).waitFor();
+  await clipSelect.selectOption({ label: 'Chanson · Artiste' });
+  await aneSinger.check();
+  assert.ok(
+    await schedule.isDisabled(),
+    'The plus button is disabled at 500 with a valid selection',
+  );
+  assert.equal(
+    (await patch(documentUrl, { programme: arrayValue([...filler, ...filler.slice(0, 2)]) }))
+      .status,
+    403,
+  );
+  await list
+    .last()
+    .getByRole('button', { name: /Retirer du déroulé/ })
+    .click();
+  await enabledSchedule.waitFor();
 
   await page.getByRole('link', { name: 'Karaokondo, événements' }).click();
   const confirmation = page.waitForEvent('dialog').then(async (dialog) => {
@@ -348,4 +494,49 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
     );
   }
   assert.equal(await readFile(video, 'utf8'), 'fixture content');
+
+  const legacyId = randomUUID();
+  const legacyUrl = `${documentsUrl}/events/${legacyId}`;
+  const { nextParticipantId, ...legacyEvent } = fields;
+  assert.equal(nextParticipantId.integerValue, '1');
+  assert.equal((await patch(legacyUrl, legacyEvent)).status, 200);
+  const namedPassage = {
+    ...pending[0],
+    id: stringValue('legacy-passage'),
+    singers: arrayValue([stringValue('Ane'), stringValue('Jon')]),
+    melee: { booleanValue: true },
+  };
+  delete namedPassage.singerIds;
+  const legacyHistory = arrayValue([mapValue({ ...namedPassage, playedAt: integerValue(1) })]);
+  assert.equal(
+    (
+      await patch(legacyUrl, {
+        participants: arrayValue(
+          ['Ane', 'Jon'].map((name) =>
+            mapValue({ id: stringValue(randomUUID()), name: stringValue(name) }),
+          ),
+        ),
+        programme: arrayValue([mapValue(namedPassage)]),
+        history: legacyHistory,
+      })
+    ).status,
+    200,
+  );
+  await page.goto(detail.replace(eventId, legacyId));
+  await programme.click();
+  await programmePanel.getByText('Mélée', { exact: true }).waitFor();
+  await openDraft();
+  await participantName.fill('Kattin');
+  await participantName.press('Enter');
+  await page.getByRole('button', { name: 'Retirer Kattin' }).waitFor();
+  assert.equal(await participantId('Ane', legacyUrl), '1');
+  assert.equal(await participantId('Jon', legacyUrl), '2');
+  assert.equal(await participantId('Kattin', legacyUrl), '3');
+  const migrated = (await (await fetch(legacyUrl)).json()).fields;
+  assert.deepEqual(migrated.history, legacyHistory);
+  const migratedPassage = migrated.programme.arrayValue.values[0].mapValue.fields;
+  assert.ok(!('singers' in migratedPassage));
+  assert.deepEqual(migratedPassage.singerIds, arrayValue([integerValue(1), integerValue(2)]));
+  await programme.click();
+  await programmePanel.getByText('Mélée', { exact: true }).waitFor();
 });

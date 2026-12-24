@@ -13,17 +13,18 @@ import {
 import { Observable } from 'rxjs';
 import { firebaseConfig } from '../../../core/firebase/firebase.config';
 import {
+  drawPassage,
   mergeClips,
   planPassage,
+  plannedSingerNames,
   type KaraokeClip,
   type KaraokeEvent,
   type KaraokeEventSummary,
-  type KaraokeParticipant,
   type KaraokePassage,
   type KaraokePlannedPassage,
 } from './karaoke-event';
 import { isRecord } from '../../../core/validation/is-record';
-import { normalizeName, validateParticipantName } from './karaokondo-session';
+import { validateParticipantName } from './karaoke-participant-name';
 
 const karaokondoConfig: FirebaseOptions = {
   apiKey: 'AIzaSyCZl8dseYb_sqfr8bXb0GnqeY01ibei-Hc',
@@ -40,12 +41,12 @@ export class KaraokeNotConfigured extends Error {}
 export class KaraokeFolderMismatch extends Error {}
 export class KaraokeTooLarge extends Error {}
 export const EVENT_NAME_MAX_LENGTH = 120;
-export const SOURCE_FOLDER_MAX_LENGTH = 255;
+const SOURCE_FOLDER_MAX_LENGTH = 255;
 // Keep in sync with firestore.karaokondo.rules; these caps limit document growth.
-export const MAX_CLIPS = 3000;
-export const MAX_PARTICIPANTS = 200;
-export const MAX_PROGRAMME = 200;
-export const MAX_HISTORY = 2000;
+const MAX_CLIPS = 3000;
+const MAX_PARTICIPANTS = 200;
+export const MAX_PROGRAMME = 500;
+const MAX_HISTORY = 2000;
 
 export interface KaraokeEventsRepository {
   list(): Observable<readonly KaraokeEventSummary[]>;
@@ -53,16 +54,14 @@ export interface KaraokeEventsRepository {
   create(name: string, sourceFolder: string, clips: readonly KaraokeClip[]): Promise<string>;
   remove(id: string): Promise<void>;
   addParticipant(id: string, name: string): Promise<void>;
-  renameParticipant(id: string, participantId: string, name: string): Promise<void>;
-  removeParticipant(id: string, participantId: string): Promise<void>;
-  schedulePassage(id: string, clipId: string, participantIds: readonly string[]): Promise<void>;
+  renameParticipant(id: string, participantId: number, name: string): Promise<void>;
+  removeParticipant(id: string, participantId: number): Promise<void>;
+  schedulePassage(id: string, clipId: string, participantIds: readonly number[]): Promise<void>;
+  drawRandomPassage(id: string): Promise<void>;
   finishPassage(id: string, passageId: string): Promise<void>;
+  removePassage(id: string, passageId: string): Promise<void>;
   /** Replaces the catalogue with a new scan of the event's own source folder. */
-  refreshClips(
-    id: string,
-    sourceFolder: string,
-    clips: readonly KaraokeClip[],
-  ): Promise<{ added: number; removed: number }>;
+  refreshClips(id: string, sourceFolder: string, clips: readonly KaraokeClip[]): Promise<void>;
 }
 
 const KARAOKE_FIRESTORE = new InjectionToken<Firestore | null>('Karaokondo Firestore', {
@@ -100,27 +99,55 @@ function isClip(item: unknown): item is KaraokeClip {
   );
 }
 
-function isParticipant(item: unknown): item is KaraokeParticipant {
-  return isRecord(item) && typeof item['id'] === 'string' && typeof item['name'] === 'string';
+function isParticipantId(id: unknown): id is number {
+  return typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
 }
 
-function hasPassageDetails(item: unknown): item is KaraokePlannedPassage {
+function isParticipant(item: unknown): item is { id: string | number; name: string } {
+  return (
+    isRecord(item) &&
+    (typeof item['id'] === 'string' || isParticipantId(item['id'])) &&
+    typeof item['name'] === 'string'
+  );
+}
+
+function isNameList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((name: unknown) => typeof name === 'string');
+}
+
+type PassageDetails = Omit<KaraokePassage, 'singers' | 'playedAt'>;
+
+function hasPassageDetails(item: unknown): item is PassageDetails & Record<string, unknown> {
   return (
     isRecord(item) &&
     typeof item['id'] === 'string' &&
+    (item['clipId'] === undefined || typeof item['clipId'] === 'string') &&
+    (item['melee'] === undefined || typeof item['melee'] === 'boolean') &&
     typeof item['clipTitle'] === 'string' &&
-    typeof item['artist'] === 'string' &&
-    Array.isArray(item['singers']) &&
-    item['singers'].every((name: unknown) => typeof name === 'string')
+    typeof item['artist'] === 'string'
   );
 }
 
 function isPassage(item: unknown): item is KaraokePassage {
   return (
-    isRecord(item) &&
+    hasPassageDetails(item) &&
     typeof item['playedAt'] === 'number' &&
     Math.abs(item['playedAt']) <= 8.64e15 &&
-    hasPassageDetails(item)
+    isNameList(item['singers'])
+  );
+}
+
+function isStoredPlannedPassage(
+  item: unknown,
+): item is KaraokePlannedPassage | (PassageDetails & { singers: readonly string[] }) {
+  return (
+    hasPassageDetails(item) &&
+    !('playedAt' in item) &&
+    ('singerIds' in item
+      ? Array.isArray(item['singerIds']) &&
+        item['singerIds'].every(isParticipantId) &&
+        (item['legacySingers'] === undefined || isNameList(item['legacySingers']))
+      : isNameList(item['singers']))
   );
 }
 
@@ -132,7 +159,7 @@ function summary(id: string, data: Record<string, unknown>): KaraokeEventSummary
 }
 
 function readEvent(id: string, data: Record<string, unknown>): KaraokeEvent {
-  const { sourceFolder, clips, participants, programme = [], history } = data;
+  const { sourceFolder, clips, participants, programme = [], history, nextParticipantId } = data;
   if (
     typeof sourceFolder !== 'string' ||
     !Array.isArray(clips) ||
@@ -140,13 +167,46 @@ function readEvent(id: string, data: Record<string, unknown>): KaraokeEvent {
     !Array.isArray(participants) ||
     !participants.every(isParticipant) ||
     !Array.isArray(programme) ||
-    !programme.every((item: unknown) => hasPassageDetails(item) && !('playedAt' in item)) ||
+    !programme.every(isStoredPlannedPassage) ||
     !Array.isArray(history) ||
     !history.every(isPassage)
   ) {
     throw new Error('Invalid Karaokondo event data');
   }
-  return { ...summary(id, data), sourceFolder, clips, participants, programme, history };
+  const legacy = nextParticipantId === undefined;
+  const nextId = legacy ? participants.length + 1 : nextParticipantId;
+  if (!isParticipantId(nextId)) throw new Error('Invalid Karaokondo participant sequence');
+  const people = participants.map(({ id, name }, index) => {
+    if (legacy ? typeof id !== 'string' : !isParticipantId(id) || id >= nextId) {
+      throw new Error('Invalid Karaokondo participant ID');
+    }
+    return { id: typeof id === 'string' ? index + 1 : id, name };
+  });
+  if (new Set(people.map(({ id }) => id)).size !== people.length) {
+    throw new Error('Invalid Karaokondo participant sequence');
+  }
+  const idByName = new Map(people.map(({ id, name }) => [name, id]));
+  const planned = programme.map((entry): KaraokePlannedPassage => {
+    if ('singerIds' in entry) return entry;
+    const { singers, ...details } = entry;
+    const singerIds: number[] = [];
+    const legacySingers: string[] = [];
+    for (const name of singers) {
+      const singerId = idByName.get(name);
+      if (singerId === undefined) legacySingers.push(name);
+      else singerIds.push(singerId);
+    }
+    return { ...details, singerIds, ...(legacySingers.length && { legacySingers }) };
+  });
+  return {
+    ...summary(id, data),
+    sourceFolder,
+    clips,
+    participants: people,
+    nextParticipantId: nextId,
+    programme: planned,
+    history,
+  };
 }
 
 class FirestoreKaraokeEvents implements KaraokeEventsRepository {
@@ -209,6 +269,7 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
       clipCount: clips.length,
       clips,
       participants: [],
+      nextParticipantId: 1,
       history: [],
     });
     return id;
@@ -224,37 +285,45 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
   }
 
   async addParticipant(id: string, name: string): Promise<void> {
-    const participantId = crypto.randomUUID();
     await this.change(id, (event) => {
-      const valid = validateParticipantName(
-        name,
-        new Set(event.participants.map((person) => normalizeName(person.name))),
-      );
+      const valid = validateParticipantName(name, event.participants);
       if (typeof valid === 'string') throw new Error(valid);
-      if (event.participants.length >= MAX_PARTICIPANTS) throw new KaraokeTooLarge();
-      return { participants: [...event.participants, { id: participantId, name: valid.name }] };
+      const participantId = event.nextParticipantId;
+      if (
+        event.participants.length >= MAX_PARTICIPANTS ||
+        participantId === Number.MAX_SAFE_INTEGER
+      ) {
+        throw new KaraokeTooLarge();
+      }
+      return {
+        participants: [...event.participants, { id: participantId, name: valid.name }],
+        nextParticipantId: participantId + 1,
+      };
     });
   }
 
-  async removeParticipant(id: string, participantId: string): Promise<void> {
-    await this.change(id, (event) => ({
-      participants: event.participants.filter((person) => person.id !== participantId),
-    }));
+  async removeParticipant(id: string, participantId: number): Promise<void> {
+    await this.change(id, (event) => {
+      return {
+        participants: event.participants.filter((person) => person.id !== participantId),
+        programme: event.programme.flatMap((passage) => {
+          if (!passage.singerIds.includes(participantId)) return [passage];
+          const singerIds = passage.singerIds.filter((singerId) => singerId !== participantId);
+          return singerIds.length || passage.legacySingers?.length
+            ? [{ ...passage, singerIds }]
+            : [];
+        }),
+      };
+    });
   }
 
-  async renameParticipant(id: string, participantId: string, name: string): Promise<void> {
+  async renameParticipant(id: string, participantId: number, name: string): Promise<void> {
     await this.change(id, (event) => {
-      if (!event.participants.some((person) => person.id === participantId)) {
+      const participant = event.participants.find((person) => person.id === participantId);
+      if (!participant) {
         throw new Error('Karaokondo participant no longer exists');
       }
-      const valid = validateParticipantName(
-        name,
-        new Set(
-          event.participants
-            .filter((person) => person.id !== participantId)
-            .map((person) => normalizeName(person.name)),
-        ),
-      );
+      const valid = validateParticipantName(name, event.participants, participantId);
       if (typeof valid === 'string') throw new Error(valid);
       return {
         participants: event.participants.map((person) =>
@@ -267,7 +336,7 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
   async schedulePassage(
     id: string,
     clipId: string,
-    participantIds: readonly string[],
+    participantIds: readonly number[],
   ): Promise<void> {
     const passageId = crypto.randomUUID();
     await this.change(id, (event) => {
@@ -278,34 +347,49 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
     });
   }
 
+  async drawRandomPassage(id: string): Promise<void> {
+    const passageId = crypto.randomUUID();
+    await this.change(id, (event) => {
+      if (event.programme.length >= MAX_PROGRAMME) throw new KaraokeTooLarge();
+      return { programme: [drawPassage(event, passageId), ...event.programme] };
+    });
+  }
+
   async finishPassage(id: string, passageId: string): Promise<void> {
     const playedAt = Date.now();
     await this.change(id, (event) => {
       const [passage, ...remaining] = event.programme;
       if (passage?.id !== passageId) throw new Error('Karaokondo passage is not first');
       if (event.history.length >= MAX_HISTORY) throw new KaraokeTooLarge();
+      const { singerIds, legacySingers, ...details } = passage;
+      const singers = plannedSingerNames(
+        { ...details, singerIds, legacySingers },
+        event.participants,
+      );
       return {
         programme: remaining,
-        history: [...event.history, { ...passage, playedAt }],
+        history: [...event.history, { ...details, singers, playedAt }],
       };
     });
+  }
+
+  async removePassage(id: string, passageId: string): Promise<void> {
+    await this.change(id, (event) => ({
+      programme: event.programme.filter((passage) => passage.id !== passageId),
+    }));
   }
 
   async refreshClips(
     id: string,
     sourceFolder: string,
     clips: readonly KaraokeClip[],
-  ): Promise<{ added: number; removed: number }> {
+  ): Promise<void> {
     if (!clips.length) throw new Error('Invalid catalogue');
     if (clips.length > MAX_CLIPS) throw new KaraokeTooLarge();
-    let counts = { added: 0, removed: 0 };
     await this.change(id, (event) => {
       if (event.sourceFolder !== sourceFolder) throw new KaraokeFolderMismatch();
-      const merged = mergeClips(event.clips, clips);
-      counts = { added: merged.added, removed: merged.removed };
-      return { clips: merged.clips, clipCount: merged.clips.length };
+      return { clips: mergeClips(event.clips, clips), clipCount: clips.length };
     });
-    return counts;
   }
 
   private database(): Firestore {
@@ -318,7 +402,10 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
     update: (
       event: KaraokeEvent,
     ) => Partial<
-      Pick<KaraokeEvent, 'participants' | 'programme' | 'history' | 'clips' | 'clipCount'>
+      Pick<
+        KaraokeEvent,
+        'participants' | 'nextParticipantId' | 'programme' | 'history' | 'clips' | 'clipCount'
+      >
     >,
   ): Promise<void> {
     const db = this.database();
@@ -326,7 +413,17 @@ class FirestoreKaraokeEvents implements KaraokeEventsRepository {
     await runTransaction(db, async (transaction) => {
       const snapshot = await transaction.get(ref);
       if (!snapshot.exists()) throw new Error('Karaokondo event no longer exists');
-      transaction.update(ref, update(readEvent(id, snapshot.data())));
+      const data = snapshot.data();
+      const event = readEvent(id, data);
+      const migration =
+        data['nextParticipantId'] === undefined
+          ? {
+              participants: event.participants,
+              programme: event.programme,
+              nextParticipantId: event.nextParticipantId,
+            }
+          : {};
+      transaction.update(ref, { ...migration, ...update(event) });
     });
   }
 }

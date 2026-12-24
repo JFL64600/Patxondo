@@ -8,7 +8,6 @@ import { EVENT_NAME_MAX_LENGTH, KARAOKE_EVENTS } from './core/karaoke-events.rep
 import { eventState, eventWriteError } from './core/karaoke-events-state';
 import { KaraokeFolderAccess, type LocalFolder } from './core/karaoke-folder-access';
 import { KARAOKE_EVENTS_TEXT } from './karaoke-events-text';
-import { KARAOKONDO_TEXT } from './karaokondo-text';
 
 @Component({
   imports: [EventsPage, EventCreation],
@@ -20,7 +19,6 @@ export class KaraokeEvents {
   private readonly folders = inject(KaraokeFolderAccess);
   private readonly language = inject(LanguageService);
   protected readonly text = computed(() => KARAOKE_EVENTS_TEXT[this.language.language()]);
-  protected readonly common = computed(() => KARAOKONDO_TEXT[this.language.language()]);
   protected readonly state = toSignal(eventState(this.repository.list()), { requireSync: true });
   protected readonly events = computed<readonly EventListItem[]>(() => {
     const state = this.state();

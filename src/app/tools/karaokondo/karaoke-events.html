@@ -29,7 +29,7 @@
         <input #folder type="file" webkitdirectory hidden (change)="chooseFolder(folder)" />
         <div class="actions">
           <button type="button" [disabled]="busy()" (click)="browse(folder)">
-            {{ common().chooseFolder }}
+            {{ text().chooseFolder }}
           </button>
           <span role="status">
             @if (selection(); as selected) {
@@ -37,7 +37,7 @@
               {{
                 selected.clips.length
                   ? text().clipCount(selected.clips.length)
-                  : common().folderEmpty
+                  : text().noVideosInFolder
               }}
             }
           </span>

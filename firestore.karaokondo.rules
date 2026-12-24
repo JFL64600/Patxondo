@@ -11,7 +11,7 @@ service cloud.firestore {
         let data = request.resource.data;
         let fields = ['name', 'sourceFolder', 'clipCount', 'clips', 'participants', 'history'];
         return data.keys().hasAll(fields)
-          && data.keys().hasOnly(fields.concat(['programme']))
+          && data.keys().hasOnly(fields.concat(['programme', 'nextParticipantId']))
           && data.name is string && data.name.size() > 0 && data.name.size() <= 120
           && data.sourceFolder is string
           && data.sourceFolder.size() > 0 && data.sourceFolder.size() <= 255
@@ -19,8 +19,24 @@ service cloud.firestore {
           && data.clipCount > 0 && data.clipCount == data.clips.size()
           && data.clips.size() <= 3000
           && data.participants is list && data.participants.size() <= 200
-          && data.get('programme', []) is list && data.get('programme', []).size() <= 200
+          && data.get('programme', []) is list && data.get('programme', []).size() <= 500
+          && data.get('nextParticipantId', 1) is int
+          && data.get('nextParticipantId', 1) >= 1
+          && data.get('nextParticipantId', 1) <= 9007199254740991
           && data.history is list && data.history.size() <= 2000;
+      }
+
+      function validParticipantSequence() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let oldCount = before.participants.size();
+        let newCount = after.participants.size();
+        let next = before.get('nextParticipantId', oldCount + 1);
+        return (!('nextParticipantId' in before) && !('nextParticipantId' in after))
+          || ('nextParticipantId' in after
+            && ((newCount <= oldCount && after.nextParticipantId == next)
+              || (newCount == oldCount + 1 && after.nextParticipantId == next + 1
+                && after.participants[oldCount].id == next)));
       }
 
       // The first version is explicitly public, including writes and deletions.
@@ -29,12 +45,14 @@ service cloud.firestore {
         && validEvent()
         && request.resource.data.name == request.resource.data.name.trim()
         && request.resource.data.participants.size() == 0
+        && request.resource.data.get('nextParticipantId', 1) == 1
         && request.resource.data.get('programme', []).size() == 0
         && request.resource.data.history.size() == 0;
       // The name and the source folder are fixed; refreshing replaces only the catalogue.
       allow update: if validEvent()
+        && validParticipantSequence()
         && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['participants', 'programme', 'history', 'clips', 'clipCount']);
+          .hasOnly(['participants', 'nextParticipantId', 'programme', 'history', 'clips', 'clipCount']);
     }
   }
 }

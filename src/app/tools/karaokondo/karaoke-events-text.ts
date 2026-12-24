@@ -1,4 +1,5 @@
 import type { Language } from '../../core/preferences/language.service';
+import { PARTICIPANT_NAME_MAX_LENGTH } from './core/karaoke-participant-name';
 
 const FR = {
   confirmDelete: (name: string) =>
@@ -6,6 +7,8 @@ const FR = {
   clipCount: (count: number) => `${count} ${count === 1 ? 'clip' : 'clips'}`,
   creationHint:
     'Le dossier des vidéos ne pourra plus être changé. Seules les métadonnées des clips sont enregistrées.',
+  chooseFolder: 'Choisir le dossier des vidéos',
+  noVideosInFolder: 'Ce dossier ne contient aucune vidéo reconnue.',
   refresh: 'Rafraîchir les clips',
   wrongFolder: 'Ce n’est pas le dossier source de l’évènement.',
   folderEmpty:
@@ -24,9 +27,14 @@ const FR = {
   sections: 'Sections de l’évènement',
   catalogue: 'Catalogue',
   participants: 'Participants',
+  participantName: 'Nom du participant',
   addParticipant: 'Ajouter un participant',
   cancelParticipant: 'Annuler l’ajout du participant',
   renameParticipant: (name: string) => `Modifier le nom de ${name}`,
+  removeParticipant: (name: string) => `Retirer ${name}`,
+  emptyName: 'Saisissez un nom.',
+  nameTooLong: `Le nom ne doit pas dépasser ${PARTICIPANT_NAME_MAX_LENGTH} caractères.`,
+  duplicateName: 'Ce nom est déjà dans la liste.',
   programme: 'Déroulé',
   history: 'Historique',
   noPlannedPassages: 'Aucun passage prévu.',
@@ -35,8 +43,13 @@ const FR = {
   selectClip: 'Clip du passage',
   chooseClip: 'Choisir un clip',
   singers: 'Participants au passage',
+  drawPassage: 'Tirer au sort',
+  melee: 'Mélée',
+  drawNeedsParticipants: 'Le tirage au sort nécessite au moins deux participants.',
+  drawNoClip: 'Aucun clip disponible en dehors des 15 derniers passages terminés.',
   schedulePassage: 'Ajouter au déroulé',
   finishPassage: 'Terminer le passage',
+  removePassage: (title: string, singers: string) => `Retirer du déroulé : ${title} — ${singers}`,
   selectionRequired: 'Sélectionnez un clip et au moins un participant.',
   addBeforeScheduling: 'Ajoutez des participants pour pouvoir préparer un passage.',
 };
@@ -49,6 +62,8 @@ export const KARAOKE_EVENTS_TEXT: Record<Language, typeof FR> = {
     clipCount: (count) => `${count} klip`,
     creationHint:
       'Bideoen karpeta ezin izango da aldatu. Klipen metadatuak bakarrik gordetzen dira.',
+    chooseFolder: 'Aukeratu bideoen karpeta',
+    noVideosInFolder: 'Karpeta honetan ez da bideo bateragarririk aurkitu.',
     refresh: 'Freskatu klipak',
     wrongFolder: 'Hau ez da ekitaldiaren iturburu-karpeta.',
     folderEmpty: 'Iturburu-karpetak ez du bideo bateragarririk jada. Katalogoa gordetzen da.',
@@ -65,9 +80,14 @@ export const KARAOKE_EVENTS_TEXT: Record<Language, typeof FR> = {
     sections: 'Ekitaldiaren atalak',
     catalogue: 'Katalogoa',
     participants: 'Parte-hartzaileak',
+    participantName: 'Parte-hartzailearen izena',
     addParticipant: 'Gehitu parte-hartzailea',
     cancelParticipant: 'Utzi parte-hartzailea gehitu gabe',
     renameParticipant: (name) => `Aldatu ${name}(r)en izena`,
+    removeParticipant: (name) => `Kendu ${name}`,
+    emptyName: 'Idatzi izen bat.',
+    nameTooLong: `Izenak gehienez ${PARTICIPANT_NAME_MAX_LENGTH} karaktere izan ditzake.`,
+    duplicateName: 'Izen hori zerrendan dago jada.',
     programme: 'Egitaraua',
     history: 'Historia',
     noPlannedPassages: 'Ez dago emanaldirik aurreikusita.',
@@ -76,8 +96,13 @@ export const KARAOKE_EVENTS_TEXT: Record<Language, typeof FR> = {
     selectClip: 'Emanaldiko klipa',
     chooseClip: 'Aukeratu klip bat',
     singers: 'Emanaldiko parte-hartzaileak',
+    drawPassage: 'Zozkatu',
+    melee: 'Denak',
+    drawNeedsParticipants: 'Zozketak gutxienez bi parte-hartzaile behar ditu.',
+    drawNoClip: 'Ez dago klip erabilgarririk amaitutako azken 15 emanaldietatik kanpo.',
     schedulePassage: 'Gehitu egitarauari',
     finishPassage: 'Amaitu emanaldia',
+    removePassage: (title, singers) => `Kendu egitarautik: ${title} — ${singers}`,
     selectionRequired: 'Aukeratu klip bat eta gutxienez parte-hartzaile bat.',
     addBeforeScheduling: 'Gehitu parte-hartzaileak emanaldi bat prestatu ahal izateko.',
   },

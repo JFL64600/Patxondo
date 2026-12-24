@@ -13,20 +13,7 @@
       @if (error(); as issue) {
         @if (issue.id === event.id) {
           <p class="notice" role="alert">
-            @switch (issue.key) {
-              @case ('emptyName') {
-                {{ common().emptyName }}
-              }
-              @case ('nameTooLong') {
-                {{ common().nameTooLong }}
-              }
-              @case ('duplicateName') {
-                {{ common().duplicateName }}
-              }
-              @default {
-                {{ text()[issue.key] }}
-              }
-            }
+            {{ text()[issue.key] }}
           </p>
         }
       }
@@ -68,7 +55,7 @@
                     type="button"
                     class="participant-remove"
                     [disabled]="busy()"
-                    [attr.aria-label]="common().remove(person.name)"
+                    [attr.aria-label]="text().removeParticipant(person.name)"
                     (click)="remove(event.id, person.id)"
                   >
                     <span aria-hidden="true">−</span>
@@ -80,8 +67,8 @@
                   <input
                     #addName
                     type="text"
-                    [placeholder]="common().name"
-                    [attr.aria-label]="common().name"
+                    [placeholder]="text().participantName"
+                    [attr.aria-label]="text().participantName"
                     [maxLength]="maxNameLength"
                     [readOnly]="busy()"
                     (keydown.enter)="add(event, addName)"
@@ -149,25 +136,44 @@
                     >
                   }
                 </fieldset>
-                <button
-                  class="schedule-passage"
-                  type="submit"
-                  [class.primary]="canAdd"
-                  [disabled]="!canAdd"
-                  [attr.aria-label]="text().schedulePassage"
-                  [title]="text().schedulePassage"
-                >
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M12 5v14M5 12h14" />
-                  </svg>
-                </button>
+                <div class="programme-actions">
+                  @if (canDraw()) {
+                    <button
+                      class="draw-passage primary"
+                      type="button"
+                      [disabled]="busy()"
+                      [attr.aria-label]="text().drawPassage"
+                      [title]="text().drawPassage"
+                      (click)="draw(event.id)"
+                    >
+                      <svg viewBox="0 0 24 24" aria-hidden="true">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 3v18M4.2 7.5l15.6 9M4.2 16.5l15.6-9" />
+                      </svg>
+                    </button>
+                  }
+                  <button
+                    class="schedule-passage"
+                    type="submit"
+                    [class.primary]="canAdd"
+                    [disabled]="!canAdd"
+                    [attr.aria-label]="text().schedulePassage"
+                    [title]="text().schedulePassage"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 5v14M5 12h14" />
+                    </svg>
+                  </button>
+                </div>
               </form>
             } @else {
               <p>{{ text().addBeforeScheduling }}</p>
             }
-            <ul class="programme">
+            <ul class="passage-list programme">
               @for (entry of event.programme; track entry.id; let first = $first) {
-                <li>
+                @let singers = passageSingers(entry, event.participants);
+                @let removeLabel = text().removePassage(entry.clipTitle, singers);
+                <li class="passage-entry programme-entry">
                   <button
                     type="button"
                     class="finish-passage"
@@ -182,14 +188,19 @@
                       <path d="M5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-3 0h6" />
                     </svg>
                   </button>
-                  <span>
-                    <strong class="passage-singers">{{ entry.singers.join(', ') }}</strong>
-                    —
-                    <strong>{{ entry.clipTitle }}</strong>
-                    @if (entry.artist) {
-                      · <span>{{ entry.artist }}</span>
-                    }
-                  </span>
+                  <ng-container
+                    *ngTemplateOutlet="passageLabel; context: { entry, singers, playedAt: null }"
+                  />
+                  <button
+                    type="button"
+                    class="remove-passage"
+                    [disabled]="busy()"
+                    [attr.aria-label]="removeLabel"
+                    [title]="removeLabel"
+                    (click)="removePassage(event.id, entry.id)"
+                  >
+                    <span aria-hidden="true">−</span>
+                  </button>
                 </li>
               } @empty {
                 <li>{{ text().noPlannedPassages }}</li>
@@ -197,14 +208,19 @@
             </ul>
           }
           @case ('history') {
-            <ul>
+            <ul class="passage-list">
               @for (entry of history(); track entry.id) {
-                <li>
-                  <strong>{{ entry.clipTitle }}</strong>
-                  @if (entry.artist) {
-                    · {{ entry.artist }}
-                  }
-                  — {{ entry.singers.join(', ') }} · {{ dateFormat().format(entry.playedAt) }}
+                <li class="passage-entry">
+                  <ng-container
+                    *ngTemplateOutlet="
+                      passageLabel;
+                      context: {
+                        entry,
+                        singers: entry.melee ? text().melee : entry.singers.join(', '),
+                        playedAt: entry.playedAt,
+                      }
+                    "
+                  />
                 </li>
               } @empty {
                 <li>{{ text().noHistory }}</li>
@@ -213,6 +229,20 @@
           }
         }
       </section>
+
+      <ng-template #passageLabel let-entry="entry" let-singers="singers" let-playedAt="playedAt">
+        <span class="passage-label">
+          <strong class="passage-singers">{{ singers }}</strong>
+          —
+          <strong>{{ entry.clipTitle }}</strong>
+          @if (entry.artist) {
+            · <span>{{ entry.artist }}</span>
+          }
+          @if (playedAt !== null) {
+            {{ ' · ' }}<span class="muted">{{ dateFormat().format(playedAt) }}</span>
+          }
+        </span>
+      </ng-template>
     } @else {
       <p role="status">{{ text().missingEvent }}</p>
     }

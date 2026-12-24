@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import {
   afterNextRender,
   Component,
@@ -17,29 +18,36 @@ import { PageTitleService } from '../../core/navigation/page-title.service';
 import { LanguageService } from '../../core/preferences/language.service';
 import { EventTabs, type EventTab } from '../../shared/events/event-tabs';
 import {
+  eligibleDrawClips,
+  KaraokeDrawError,
+  newestPassagesFirst,
+  plannedSingerNames,
   scanClips,
   selectedFolderName,
   type KaraokeEvent,
   type KaraokeParticipant,
+  type KaraokePlannedPassage,
 } from './core/karaoke-event';
-import { KARAOKE_EVENTS, KaraokeFolderMismatch } from './core/karaoke-events.repository';
+import {
+  KARAOKE_EVENTS,
+  KaraokeFolderMismatch,
+  MAX_PROGRAMME,
+} from './core/karaoke-events.repository';
 import { eventState, eventWriteError } from './core/karaoke-events-state';
 import { KaraokeFolderAccess, type LocalFolder } from './core/karaoke-folder-access';
 import {
-  normalizeName,
   PARTICIPANT_NAME_MAX_LENGTH,
   validateParticipantName,
   type ParticipantNameError,
-} from './core/karaokondo-session';
+} from './core/karaoke-participant-name';
 import { KARAOKE_EVENTS_TEXT } from './karaoke-events-text';
-import { KARAOKONDO_TEXT } from './karaokondo-text';
 
 type FolderError = 'wrongFolder' | 'folderEmpty' | 'folderUnavailable';
 
 function readPassageSelection(form: HTMLFormElement) {
   const fields = new FormData(form);
   const clipId = fields.get('clip');
-  const participants = fields.getAll('singers').filter((value) => typeof value === 'string');
+  const participants = fields.getAll('singers').map(Number);
   return typeof clipId === 'string' && clipId && participants.length
     ? { clipId, participants }
     : null;
@@ -52,7 +60,7 @@ class FolderIssue extends Error {
 }
 
 @Component({
-  imports: [EventTabs],
+  imports: [EventTabs, NgTemplateOutlet],
   templateUrl: './karaoke-event-detail.html',
   styleUrl: './karaoke-events.css',
 })
@@ -69,7 +77,6 @@ export class KaraokeEventDetail implements OnDestroy {
     distinctUntilChanged(),
   );
   protected readonly text = computed(() => KARAOKE_EVENTS_TEXT[this.language.language()]);
-  protected readonly common = computed(() => KARAOKONDO_TEXT[this.language.language()]);
   protected readonly dateFormat = computed(
     () =>
       new Intl.DateTimeFormat(this.language.language(), {
@@ -104,15 +111,31 @@ export class KaraokeEventDetail implements OnDestroy {
   protected readonly maxNameLength = PARTICIPANT_NAME_MAX_LENGTH;
   protected readonly busy = signal(false);
   protected readonly refreshing = signal(false);
+  protected readonly canDraw = computed(() => {
+    const state = this.state();
+    return (
+      state.status === 'ready' &&
+      state.value !== null &&
+      state.value.participants.length >= 2 &&
+      state.value.programme.length < MAX_PROGRAMME &&
+      eligibleDrawClips(state.value).length > 0
+    );
+  });
   private readonly passageSelection = signal<ReturnType<typeof readPassageSelection>>(null);
   protected readonly error = signal<{
     id: string;
-    key: ParticipantNameError | FolderError | 'selectionRequired' | 'writeError' | 'tooLarge';
+    key:
+      | ParticipantNameError
+      | FolderError
+      | KaraokeDrawError['key']
+      | 'selectionRequired'
+      | 'writeError'
+      | 'tooLarge';
   } | null>(null);
   protected readonly history = computed(() => {
     const state = this.state();
     return state.status === 'ready' && state.value
-      ? [...state.value.history].sort((a, b) => b.playedAt - a.playedAt || a.id.localeCompare(b.id))
+      ? [...state.value.history].sort(newestPassagesFirst)
       : [];
   });
 
@@ -214,10 +237,7 @@ export class KaraokeEventDetail implements OnDestroy {
 
   protected async add(event: KaraokeEvent, input: HTMLInputElement): Promise<void> {
     if (this.busy() || this.addingFor() !== event.id) return;
-    const result = validateParticipantName(
-      input.value,
-      new Set(event.participants.map((person) => normalizeName(person.name))),
-    );
+    const result = validateParticipantName(input.value, event.participants);
     if (typeof result === 'string') {
       this.error.set({ id: event.id, key: result });
       return;
@@ -235,14 +255,7 @@ export class KaraokeEventDetail implements OnDestroy {
   ): Promise<void> {
     if (this.busy() || input.value === participant.name) return;
     this.error.set(null);
-    const result = validateParticipantName(
-      input.value,
-      new Set(
-        event.participants
-          .filter(({ id }) => id !== participant.id)
-          .map(({ name }) => normalizeName(name)),
-      ),
-    );
+    const result = validateParticipantName(input.value, event.participants, participant.id);
     if (typeof result === 'string') {
       input.value = participant.name;
       this.error.set({ id: event.id, key: result });
@@ -256,7 +269,7 @@ export class KaraokeEventDetail implements OnDestroy {
     if (!saved) input.value = participant.name;
   }
 
-  protected async remove(id: string, participantId: string): Promise<void> {
+  protected async remove(id: string, participantId: number): Promise<void> {
     await this.write(id, () => this.repository.removeParticipant(id, participantId));
   }
 
@@ -267,9 +280,10 @@ export class KaraokeEventDetail implements OnDestroy {
   protected canSchedule(event: KaraokeEvent): boolean {
     const selection = this.passageSelection();
     return (
+      event.programme.length < MAX_PROGRAMME &&
       selection !== null &&
       event.clips.some(({ id }) => id === selection.clipId) &&
-      event.participants.some(({ id }) => selection.participants.includes(id))
+      selection.participants.every((id) => event.participants.some((person) => person.id === id))
     );
   }
 
@@ -287,8 +301,23 @@ export class KaraokeEventDetail implements OnDestroy {
     });
   }
 
+  protected async draw(id: string): Promise<void> {
+    await this.write(id, () => this.repository.drawRandomPassage(id));
+  }
+
   protected async finish(id: string, passageId: string): Promise<void> {
     await this.write(id, () => this.repository.finishPassage(id, passageId));
+  }
+
+  protected async removePassage(id: string, passageId: string): Promise<void> {
+    await this.write(id, () => this.repository.removePassage(id, passageId));
+  }
+
+  protected passageSingers(
+    passage: KaraokePlannedPassage,
+    participants: readonly KaraokeParticipant[],
+  ): string {
+    return passage.melee ? this.text().melee : plannedSingerNames(passage, participants).join(', ');
   }
 
   private async write(id: string, action: () => Promise<void>): Promise<boolean> {
@@ -301,7 +330,10 @@ export class KaraokeEventDetail implements OnDestroy {
     } catch (error) {
       this.error.set({
         id,
-        key: error instanceof FolderIssue ? error.key : eventWriteError(error),
+        key:
+          error instanceof FolderIssue || error instanceof KaraokeDrawError
+            ? error.key
+            : eventWriteError(error),
       });
       return false;
     } finally {

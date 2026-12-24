@@ -1,5 +1,3 @@
-import { localVideos } from './karaokondo-session';
-
 export interface KaraokeClip {
   readonly id: string;
   readonly title: string;
@@ -8,18 +6,25 @@ export interface KaraokeClip {
 }
 
 export interface KaraokeParticipant {
-  readonly id: string;
+  readonly id: number;
   readonly name: string;
 }
 
-export interface KaraokePlannedPassage {
+interface KaraokePassageDetails {
   readonly id: string;
+  readonly clipId?: string;
+  readonly melee?: boolean;
   readonly clipTitle: string;
   readonly artist: string;
-  readonly singers: readonly string[];
 }
 
-export interface KaraokePassage extends KaraokePlannedPassage {
+export interface KaraokePlannedPassage extends KaraokePassageDetails {
+  readonly singerIds: readonly number[];
+  readonly legacySingers?: readonly string[];
+}
+
+export interface KaraokePassage extends KaraokePassageDetails {
+  readonly singers: readonly string[];
   readonly playedAt: number;
 }
 
@@ -33,17 +38,26 @@ export interface KaraokeEvent extends KaraokeEventSummary {
   readonly sourceFolder: string;
   readonly clips: readonly KaraokeClip[];
   readonly participants: readonly KaraokeParticipant[];
+  readonly nextParticipantId: number;
   readonly programme: readonly KaraokePlannedPassage[];
   readonly history: readonly KaraokePassage[];
 }
 
+const VIDEO_EXTENSION = /\.(mp4|webm|m4v|mkv)$/i;
+
 export function scanClips(files: ArrayLike<File>): KaraokeClip[] {
-  return localVideos(files).map(({ file, title, artist }) => ({
-    id: crypto.randomUUID(),
-    title,
-    artist,
-    filename: file.name,
-  }));
+  return Array.from(files, (file) => file.name)
+    .filter((filename) => VIDEO_EXTENSION.test(filename))
+    .map((filename) => {
+      const basename = filename.replace(VIDEO_EXTENSION, '');
+      const separator = /\s+-\s+/.exec(basename);
+      const artist = separator ? basename.slice(0, separator.index).trim() : '';
+      const title = separator
+        ? basename.slice(separator.index + separator[0].length).trim()
+        : basename.trim();
+      return { id: crypto.randomUUID(), artist, title: title || filename, filename };
+    })
+    .sort((a, b) => a.title.localeCompare(b.title) || a.artist.localeCompare(b.artist));
 }
 
 /** Name of the folder selected through a `webkitdirectory` input, or null if ambiguous. */
@@ -57,25 +71,22 @@ export function selectedFolderName(files: ArrayLike<File>): string | null {
 export function mergeClips(
   current: readonly KaraokeClip[],
   scanned: readonly KaraokeClip[],
-): { clips: KaraokeClip[]; added: number; removed: number } {
+): KaraokeClip[] {
   const existing = new Map<string, KaraokeClip[]>();
   for (const clip of current) {
     existing.set(clip.filename, [...(existing.get(clip.filename) ?? []), clip]);
   }
-  let kept = 0;
-  const clips = scanned.map((clip) => {
+  return scanned.map((clip) => {
     const previous = existing.get(clip.filename)?.shift();
     if (!previous) return clip;
-    kept++;
     return { ...clip, id: previous.id };
   });
-  return { clips, added: clips.length - kept, removed: current.length - kept };
 }
 
 export function planPassage(
   event: KaraokeEvent,
   clipId: string,
-  participantIds: readonly string[],
+  participantIds: readonly number[],
   id: string,
 ): KaraokePlannedPassage {
   const clip = event.clips.find((item) => item.id === clipId);
@@ -86,8 +97,71 @@ export function planPassage(
   }
   return {
     id,
+    clipId,
     clipTitle: clip.title,
     artist: clip.artist,
-    singers: singers.map(({ name }) => name),
+    singerIds: singers.map(({ id }) => id),
   };
+}
+
+export function plannedSingerNames(
+  { singerIds, legacySingers = [] }: KaraokePlannedPassage,
+  participants: readonly KaraokeParticipant[],
+): string[] {
+  const namesById = new Map(participants.map(({ id, name }) => [id, name]));
+  return [...singerIds.map((id) => namesById.get(id) ?? `#${id}`), ...legacySingers];
+}
+
+export class KaraokeDrawError extends Error {
+  constructor(readonly key: 'drawNeedsParticipants' | 'drawNoClip') {
+    super(key);
+  }
+}
+
+export function newestPassagesFirst(a: KaraokePassage, b: KaraokePassage): number {
+  return b.playedAt - a.playedAt || a.id.localeCompare(b.id);
+}
+
+export function eligibleDrawClips(event: KaraokeEvent): KaraokeClip[] {
+  const recent = [...event.history].sort(newestPassagesFirst).slice(0, 15);
+  return event.clips.filter(
+    (clip) =>
+      !recent.some((passage) =>
+        passage.clipId
+          ? passage.clipId === clip.id
+          : passage.clipTitle === clip.title && passage.artist === clip.artist,
+      ),
+  );
+}
+
+export function drawPassage(
+  event: KaraokeEvent,
+  id: string,
+  random = Math.random,
+): KaraokePlannedPassage {
+  const participants = [...event.participants];
+  if (participants.length < 2) throw new KaraokeDrawError('drawNeedsParticipants');
+
+  const clips = eligibleDrawClips(event);
+  if (!clips.length) throw new KaraokeDrawError('drawNoClip');
+  const pickIndex = (length: number) => Math.floor(random() * length);
+  const clip = clips[pickIndex(clips.length)];
+  const maxSize = Math.min(5, participants.length);
+  const size = 2 + pickIndex(maxSize);
+  if (size > maxSize) {
+    return {
+      ...planPassage(
+        event,
+        clip.id,
+        participants.map(({ id }) => id),
+        id,
+      ),
+      melee: true,
+    };
+  }
+  const selected = Array.from(
+    { length: size },
+    () => participants.splice(pickIndex(participants.length), 1)[0].id,
+  );
+  return planPassage(event, clip.id, selected, id);
 }
