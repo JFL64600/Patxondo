@@ -7,6 +7,7 @@ import {
   ElementRef,
   inject,
   Injector,
+  isDevMode,
   OnDestroy,
   signal,
   viewChild,
@@ -43,6 +44,77 @@ import {
 import { KARAOKE_EVENTS_TEXT } from './karaoke-events-text';
 
 type FolderError = 'wrongFolder' | 'folderEmpty' | 'folderUnavailable';
+const DEMO_TITLE_STARTS = [
+  'Les lumières',
+  'Le dernier train',
+  'Un air',
+  'Les promesses',
+  'Nos souvenirs',
+  'Un dimanche',
+  'Les étoiles',
+  'Le silence',
+  'Une photo',
+  'La dernière danse',
+  'Un refrain',
+  'Le vent',
+  'Les vagues',
+  'Le chemin',
+  'Une lettre',
+  'Le rendez-vous',
+  'Un café',
+  'Les ombres',
+  'Un détour',
+  'La première neige',
+  'Un secret',
+  'Les couleurs',
+  'Une chanson',
+  'Le temps',
+  'Un sourire',
+];
+const DEMO_TITLE_ENDS = [
+  'au bord de l’eau',
+  'avant l’aube',
+  'sous la pluie',
+  'dans la nuit',
+  'en décembre',
+  'sur les toits',
+  'au Pays basque',
+  'après minuit',
+  'sur la route du retour',
+  'dans les dunes',
+  'derrière la vitre',
+  'à la radio',
+  'au bout du monde',
+  'sans toi',
+  'loin de la ville',
+  'sur la place du village',
+  'au soleil',
+  'en hiver',
+  'sous les néons',
+  'de l’autre côté',
+];
+const DEMO_ARTISTS = [
+  'Mila Serein',
+  'Les Lanternes Bleues',
+  'Maialen Oihana',
+  'Nino Brume',
+  'Ane & les Échos',
+  'Éloi Rivage',
+  'Radio Lointaine',
+  'Lorea et les Marées',
+];
+type PlaybackError =
+  'playbackFolderRead' | 'clipNotFound' | 'clipAmbiguous' | 'videoError' | 'passageChanged';
+
+type Playback = {
+  readonly eventId: string;
+  readonly passageId: string;
+  readonly sourceFolder: string;
+  readonly filename: string;
+} & (
+  | { readonly status: 'opening' | 'chooseFolder' }
+  | { readonly status: 'playing'; readonly url: string }
+);
 
 function readPassageSelection(form: HTMLFormElement) {
   const fields = new FormData(form);
@@ -68,10 +140,13 @@ export class KaraokeEventDetail implements OnDestroy {
   private readonly pageTitle = inject(PageTitleService);
   private readonly repository = inject(KARAOKE_EVENTS);
   private readonly route = inject(ActivatedRoute);
+  private readonly queryParams = toSignal(this.route.queryParamMap);
   private readonly folders = inject(KaraokeFolderAccess);
   private readonly language = inject(LanguageService);
   private readonly injector = inject(Injector);
   private readonly addName = viewChild<ElementRef<HTMLInputElement>>('addName');
+  private readonly video = viewChild<ElementRef<HTMLVideoElement>>('video');
+  private playbackFolder: { eventId: string; folder: LocalFolder } | null = null;
   private readonly eventId = this.route.paramMap.pipe(
     map((params) => params.get('id') ?? ''),
     distinctUntilChanged(),
@@ -87,6 +162,16 @@ export class KaraokeEventDetail implements OnDestroy {
   protected readonly state = toSignal(
     this.eventId.pipe(switchMap((id) => eventState(this.repository.observe(id)))),
     { requireSync: true },
+  );
+  protected readonly demoClipLabels = computed(() =>
+    isDevMode() && this.queryParams()?.get('catalogue-demo') === '1'
+      ? DEMO_TITLE_STARTS.flatMap((start, row) =>
+          DEMO_TITLE_ENDS.map(
+            (end, column) =>
+              `${start} ${end} - ${DEMO_ARTISTS[(row + column) % DEMO_ARTISTS.length]}`,
+          ),
+        )
+      : [],
   );
   protected readonly tabs = ['catalogue', 'participants', 'programme', 'history'] as const;
   protected readonly tab = signal<(typeof this.tabs)[number]>('catalogue');
@@ -111,6 +196,8 @@ export class KaraokeEventDetail implements OnDestroy {
   protected readonly maxNameLength = PARTICIPANT_NAME_MAX_LENGTH;
   protected readonly busy = signal(false);
   protected readonly refreshing = signal(false);
+  protected readonly playback = signal<Playback | null>(null);
+  protected readonly programmeBusy = computed(() => this.busy() || this.playback() !== null);
   protected readonly canDraw = computed(() => {
     const state = this.state();
     return (
@@ -127,6 +214,7 @@ export class KaraokeEventDetail implements OnDestroy {
     key:
       | ParticipantNameError
       | FolderError
+      | PlaybackError
       | KaraokeDrawError['key']
       | 'selectionRequired'
       | 'writeError'
@@ -144,9 +232,20 @@ export class KaraokeEventDetail implements OnDestroy {
       const state = this.state();
       this.pageTitle.title.set(state.status === 'ready' ? (state.value?.name ?? null) : null);
     });
+    effect(() => {
+      const playback = this.playback();
+      if (!playback) return;
+      const state = this.state();
+      if (state.status === 'ready' && state.value?.id === playback.eventId) {
+        if (state.value.programme[0]?.id === playback.passageId) return;
+        this.error.set({ id: playback.eventId, key: 'passageChanged' });
+      }
+      this.closePlayback();
+    });
   }
 
   ngOnDestroy(): void {
+    this.closePlayback();
     this.pageTitle.title.set(null);
   }
 
@@ -154,7 +253,10 @@ export class KaraokeEventDetail implements OnDestroy {
     this.tab.set(tab);
     this.error.set(null);
     if (tab !== 'participants') this.addingFor.set(null);
-    if (tab !== 'programme') this.passageSelection.set(null);
+    if (tab !== 'programme') {
+      this.closePlayback();
+      this.passageSelection.set(null);
+    }
   }
 
   protected tabAction(
@@ -305,8 +407,113 @@ export class KaraokeEventDetail implements OnDestroy {
     await this.write(id, () => this.repository.drawRandomPassage(id));
   }
 
-  protected async finish(id: string, passageId: string): Promise<void> {
-    await this.write(id, () => this.repository.finishPassage(id, passageId));
+  protected async play(event: KaraokeEvent, passage: KaraokePlannedPassage): Promise<void> {
+    if (this.programmeBusy() || event.programme[0]?.id !== passage.id) return;
+    this.error.set(null);
+    const clips = event.clips.filter((clip) =>
+      passage.clipId
+        ? clip.id === passage.clipId
+        : clip.title === passage.clipTitle && clip.artist === passage.artist,
+    );
+    if (clips.length !== 1) {
+      this.error.set({ id: event.id, key: clips.length ? 'clipAmbiguous' : 'clipNotFound' });
+      return;
+    }
+    const opening: Playback = {
+      eventId: event.id,
+      passageId: passage.id,
+      sourceFolder: event.sourceFolder,
+      filename: clips[0].filename,
+      status: 'opening',
+    };
+    this.playback.set(opening);
+    try {
+      const folder =
+        this.playbackFolder?.eventId === event.id
+          ? this.playbackFolder.folder
+          : await this.folders.reopen(event.id);
+      this.openClip(opening, folder);
+    } catch {
+      this.openClip(opening, null, 'playbackFolderRead');
+    }
+  }
+
+  protected async choosePlaybackFolder(input: HTMLInputElement): Promise<void> {
+    const selection = this.playback();
+    if (selection?.status !== 'chooseFolder') return;
+    this.error.set(null);
+    if (!this.folders.canRemember) {
+      input.click();
+      return;
+    }
+    const opening: Playback = { ...selection, status: 'opening' };
+    this.playback.set(opening);
+    try {
+      this.openClip(opening, await this.folders.pick());
+    } catch {
+      this.openClip(opening, null, 'playbackFolderRead');
+    }
+  }
+
+  protected playFromInput(input: HTMLInputElement): void {
+    const files = Array.from(input.files ?? []);
+    input.value = '';
+    const selection = this.playback();
+    if (selection?.status !== 'chooseFolder') return;
+    const name = selectedFolderName(files);
+    if (name) this.openClip(selection, { name, files });
+    else this.openClip(selection, null, 'playbackFolderRead');
+  }
+
+  private openClip(
+    selection: Playback,
+    folder: LocalFolder | null,
+    error?: 'playbackFolderRead',
+  ): void {
+    if (this.playback() !== selection) return;
+    if (!folder) {
+      if (error) this.error.set({ id: selection.eventId, key: error });
+    } else if (folder.name !== selection.sourceFolder) {
+      this.error.set({ id: selection.eventId, key: 'wrongFolder' });
+    } else {
+      const files = folder.files.filter(({ name }) => name === selection.filename);
+      if (files.length === 1) {
+        this.playback.set({ ...selection, status: 'playing', url: URL.createObjectURL(files[0]) });
+        if (folder.handle) void this.folders.remember(selection.eventId, folder);
+        else this.playbackFolder = { eventId: selection.eventId, folder };
+        return;
+      }
+      this.playbackFolder = null;
+      this.error.set({
+        id: selection.eventId,
+        key: files.length ? 'clipAmbiguous' : 'clipNotFound',
+      });
+    }
+    this.playback.set({ ...selection, status: 'chooseFolder' });
+  }
+
+  protected closePlayback(): void {
+    const playback = this.playback();
+    if (playback?.status === 'playing') {
+      this.video()?.nativeElement.pause();
+      URL.revokeObjectURL(playback.url);
+    }
+    this.playback.set(null);
+  }
+
+  protected failPlayback(playback: Playback): void {
+    if (this.playback() !== playback) return;
+    this.closePlayback();
+    this.playbackFolder = null;
+    this.error.set({ id: playback.eventId, key: 'videoError' });
+  }
+
+  protected async endPlayback(playback: Playback, video: HTMLVideoElement): Promise<void> {
+    if (this.playback() !== playback || !video.ended) return;
+    this.closePlayback();
+    await this.write(playback.eventId, () =>
+      this.repository.finishPassage(playback.eventId, playback.passageId),
+    );
   }
 
   protected async removePassage(id: string, passageId: string): Promise<void> {

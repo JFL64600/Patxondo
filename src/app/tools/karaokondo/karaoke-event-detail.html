@@ -26,14 +26,12 @@
       >
         @switch (tab()) {
           @case ('catalogue') {
-            <ul>
+            <ul class="catalogue-list" role="list">
               @for (clip of event.clips; track clip.id) {
-                <li>
-                  {{ clip.title }}
-                  @if (clip.artist) {
-                    · {{ clip.artist }}
-                  }
-                </li>
+                <li>{{ clip.title }}{{ clip.artist ? ' - ' + clip.artist : '' }}</li>
+              }
+              @for (label of demoClipLabels(); track label) {
+                <li>{{ label }}</li>
               }
             </ul>
           }
@@ -90,7 +88,8 @@
             </ul>
           }
           @case ('programme') {
-            @let canAdd = !busy() && canSchedule(event);
+            @let locked = programmeBusy();
+            @let canAdd = !locked && canSchedule(event);
             @if (event.participants.length) {
               <form
                 #passage
@@ -102,7 +101,7 @@
                   <select
                     name="clip"
                     required
-                    [disabled]="busy()"
+                    [disabled]="locked"
                     [attr.aria-label]="text().selectClip"
                   >
                     <option value="">{{ text().chooseClip }}</option>
@@ -128,7 +127,7 @@
                     />
                   </svg>
                 </div>
-                <fieldset [disabled]="busy()" [attr.aria-label]="text().singers">
+                <fieldset [disabled]="locked" [attr.aria-label]="text().singers">
                   @for (person of event.participants; track person.id) {
                     <label class="singer"
                       ><input type="checkbox" name="singers" [value]="person.id" />
@@ -141,7 +140,7 @@
                     <button
                       class="draw-passage primary"
                       type="button"
-                      [disabled]="busy()"
+                      [disabled]="locked"
                       [attr.aria-label]="text().drawPassage"
                       [title]="text().drawPassage"
                       (click)="draw(event.id)"
@@ -176,12 +175,12 @@
                 <li class="passage-entry programme-entry">
                   <button
                     type="button"
-                    class="finish-passage"
+                    class="play-passage"
                     [class.primary]="first"
-                    [disabled]="busy() || !first"
-                    [attr.aria-label]="text().finishPassage"
-                    [title]="text().finishPassage"
-                    (click)="finish(event.id, entry.id)"
+                    [disabled]="locked || !first"
+                    [attr.aria-label]="text().playPassage"
+                    [title]="text().playPassage"
+                    (click)="play(event, entry)"
                   >
                     <svg viewBox="0 0 24 24" aria-hidden="true">
                       <rect x="9" y="2" width="6" height="12" rx="3" />
@@ -194,13 +193,51 @@
                   <button
                     type="button"
                     class="remove-passage"
-                    [disabled]="busy()"
+                    [disabled]="locked"
                     [attr.aria-label]="removeLabel"
                     [title]="removeLabel"
                     (click)="removePassage(event.id, entry.id)"
                   >
                     <span aria-hidden="true">−</span>
                   </button>
+                  @if (playback(); as player) {
+                    @if (first && player.eventId === event.id && player.passageId === entry.id) {
+                      <div class="passage-player">
+                        @switch (player.status) {
+                          @case ('playing') {
+                            <video
+                              #video
+                              [src]="player.url"
+                              [attr.aria-label]="entry.clipTitle"
+                              controls
+                              autoplay
+                              playsinline
+                              (ended)="endPlayback(player, video)"
+                              (error)="failPlayback(player)"
+                            ></video>
+                          }
+                          @case ('opening') {
+                            <p role="status">{{ text().openingClip }}</p>
+                          }
+                          @case ('chooseFolder') {
+                            <input
+                              #playbackFolder
+                              type="file"
+                              webkitdirectory
+                              hidden
+                              (change)="playFromInput(playbackFolder)"
+                            />
+                            <button type="button" (click)="choosePlaybackFolder(playbackFolder)">
+                              {{ text().chooseFolder }}
+                            </button>
+                          }
+                        }
+                        <button type="button" (click)="closePlayback()">
+                          {{ text().cancelPlayback }}
+                        </button>
+                      </div>
+                    }
+                  }
                 </li>
               } @empty {
                 <li>{{ text().noPlannedPassages }}</li>

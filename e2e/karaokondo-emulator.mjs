@@ -31,8 +31,7 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   t.after(() => rm(folder, { recursive: true }));
   const nested = join(folder, 'clips');
   await mkdir(nested);
-  const video = join(nested, 'Artiste - Chanson.mp4');
-  await writeFile(video, 'fixture content');
+  const video = join(nested, 'Artiste - Chanson.webm');
   const browser = await chromium.launch({ channel: 'chrome' });
   t.after(() => browser.close());
   const page = await browser.newPage();
@@ -44,6 +43,27 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   page.setDefaultTimeout(10_000);
   const title = `Soirée ${Date.now()}`;
   await page.goto(`${base}/karaokondo`);
+  const videoBytes = Buffer.from(
+    await page.evaluate(async () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 24;
+      const context = canvas.getContext('2d');
+      const recorder = new MediaRecorder(canvas.captureStream(25), { mimeType: 'video/webm' });
+      const chunks = [];
+      const ended = new Promise((resolve) => recorder.addEventListener('stop', resolve));
+      recorder.addEventListener('dataavailable', ({ data }) => chunks.push(data));
+      recorder.start();
+      for (let frame = 0; frame < 50; frame++) {
+        context.fillStyle = frame % 2 ? 'blue' : 'red';
+        context.fillRect(0, 0, 24, 24);
+        await new Promise((resolve) => setTimeout(resolve, 40));
+      }
+      recorder.stop();
+      await ended;
+      return Array.from(new Uint8Array(await new Blob(chunks).arrayBuffer()));
+    }),
+  );
+  await writeFile(video, videoBytes);
   await page
     .getByRole('button', { name: /créer|nouvel/i })
     .first()
@@ -92,8 +112,19 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   });
   assert.equal(moved.status, 403, 'Firestore must keep the source folder fixed');
 
-  await page.reload();
-  await page.getByText('Chanson · Artiste', { exact: true }).waitFor();
+  await page.goto(`${detail}?catalogue-demo=1`);
+  const catalogue = page.getByRole('tabpanel', { name: 'Catalogue' }).getByRole('list');
+  const labels = catalogue.getByRole('listitem');
+  await labels.nth(500).waitFor();
+  const [realClip, ...samples] = await labels.allTextContents();
+  assert.equal(realClip.trim(), 'Chanson - Artiste');
+  assert.equal(samples.length, 500);
+  assert.equal(new Set(samples).size, 500);
+  assert.ok(samples.every((label) => /^.+ - .+$/.test(label.trim())));
+  assert.equal(await catalogue.evaluate((list) => getComputedStyle(list).listStyleType), 'none');
+  await page.goto(detail);
+  await page.getByText('Chanson - Artiste', { exact: true }).waitFor();
+  assert.equal(await labels.count(), 1);
   assert.equal(await page.getByText(sourceFolder).count(), 0, 'The source folder is not shown');
   await page.getByRole('button', { name: /choisir/i }).waitFor({ state: 'detached' });
   // The refresh action stays available from another tab and brings back the catalogue.
@@ -106,13 +137,13 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   await page.getByRole('button', { name: 'Rafraîchir les clips' }).click();
   await (await wrongChooser).setFiles(other);
   await page.getByText(/Ce n’est pas le dossier source/).waitFor();
-  await page.getByText('Clip · Intrus').waitFor({ state: 'detached' });
+  await page.getByText('Clip - Intrus').waitFor({ state: 'detached' });
 
-  await writeFile(join(nested, 'Autre - Nouveau.mp4'), 'new fixture');
+  await writeFile(join(nested, 'Autre - Nouveau.webm'), videoBytes);
   const chooser = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Rafraîchir les clips' }).click();
   await (await chooser).setFiles(folder);
-  await page.getByText('Nouveau · Autre', { exact: true }).waitFor();
+  await page.getByText('Nouveau - Autre', { exact: true }).waitFor();
   assert.equal(await page.getByText(/Catalogue à jour/).count(), 0, 'No refresh report');
   const refreshed = (await (await fetch(documentUrl)).json()).fields;
   assert.equal(refreshed.clipCount.integerValue, '2');
@@ -191,6 +222,7 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   const history = page.getByRole('tab', { name: 'Historique' });
   const clipSelect = page.getByLabel('Clip du passage');
   const schedule = page.getByRole('button', { name: 'Ajouter au déroulé' });
+  const microphone = { name: 'Lancer le passage' };
   const duet = page.getByRole('listitem').filter({ hasText: /Ane, Jon/ });
   const solo = page.getByRole('listitem').filter({ hasText: /Nouveau · Autre/ });
   await programme.click();
@@ -214,7 +246,7 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   await schedule.click();
   await duet.waitFor();
   await duet.getByText('Ane, Jon — Chanson · Artiste', { exact: true }).waitFor();
-  await duet.getByRole('button', { name: 'Terminer le passage' }).locator('svg').waitFor();
+  await duet.getByRole('button', microphone).locator('svg').waitFor();
   await clipSelect.and(page.locator('select:enabled')).waitFor();
   assert.ok(await schedule.isDisabled());
   assert.equal(await clipSelect.inputValue(), '');
@@ -280,14 +312,14 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   await duet.waitFor();
   await solo.waitFor();
 
-  const finishFirst = duet.getByRole('button', { name: 'Terminer le passage' });
-  const finishNext = solo.getByRole('button', { name: 'Terminer le passage' });
+  const playFirst = duet.getByRole('button', microphone);
+  const playNext = solo.getByRole('button', microphone);
   const removeDuet = duet.getByRole('button', {
     name: 'Retirer du déroulé : Chanson — Ane, Jon',
     exact: true,
   });
   const [microphoneBox, passageBox, removePassageBox] = await Promise.all([
-    finishFirst.boundingBox(),
+    playFirst.boundingBox(),
     duet.getByText('Ane, Jon — Chanson · Artiste', { exact: true }).boundingBox(),
     removeDuet.boundingBox(),
   ]);
@@ -295,19 +327,51 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   assert.ok(passageBox.x + passageBox.width <= removePassageBox.x);
   assert.equal((await removeDuet.textContent()).trim(), '−');
   assert.equal(await duet.getByRole('textbox').count(), 0);
-  assert.ok(await finishFirst.isEnabled());
-  assert.ok(await finishNext.isDisabled());
+  assert.ok(await playFirst.isEnabled());
+  assert.ok(await playNext.isDisabled());
   const buttonColors = (button) =>
     button.evaluate((element) => {
       const { color, backgroundColor, borderColor, opacity } = getComputedStyle(element);
       return { color, backgroundColor, borderColor, opacity };
     });
-  assert.deepEqual(await buttonColors(disabledSchedule), await buttonColors(finishNext));
+  assert.deepEqual(await buttonColors(disabledSchedule), await buttonColors(playNext));
+
+  const selectPlaybackFolder = async (path) => {
+    const picker = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Choisir le dossier des vidéos' }).click();
+    await (await picker).setFiles(path);
+  };
+  const player = page.locator('video');
+  const missingClipFolder = join(other, sourceFolder);
+  await mkdir(missingClipFolder);
+  await writeFile(join(missingClipFolder, 'another.webm'), videoBytes);
+  await playFirst.click();
+  await selectPlaybackFolder(other);
+  await page
+    .getByRole('alert')
+    .filter({ hasText: /Ce n’est pas le dossier source/ })
+    .waitFor();
+  await selectPlaybackFolder(missingClipFolder);
+  await page
+    .getByRole('alert')
+    .filter({ hasText: /Le clip est introuvable/ })
+    .waitFor();
+  assert.equal(await player.count(), 0);
+  await selectPlaybackFolder(folder);
+  await page.waitForFunction(() => document.querySelector('video')?.currentTime > 0);
+  assert.match(await player.getAttribute('src'), /^blob:/);
+  assert.ok(await playNext.isDisabled());
+  await page.getByRole('button', { name: 'Annuler la lecture' }).click();
+  await player.waitFor({ state: 'detached' });
+  const cancelled = (await (await fetch(documentUrl)).json()).fields;
+  assert.deepEqual(cancelled.history, scheduled.history);
+  assert.deepEqual(cancelled.programme, scheduled.programme);
 
   const finishingAt = Date.now();
-  await finishFirst.click();
+  await playFirst.click();
+  await player.waitFor();
   await duet.waitFor({ state: 'detached' });
-  await finishNext.and(page.locator('button:enabled')).waitFor();
+  await playNext.and(page.locator('button:enabled')).waitFor();
   await history.click();
   await duet.waitFor();
   assert.equal(await solo.count(), 0);
@@ -385,10 +449,7 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
     .getByRole('button', { name: 'Retirer du déroulé : Nouveau — Ane', exact: true })
     .click();
   await solo.waitFor({ state: 'detached' });
-  await remaining
-    .getByRole('button', { name: 'Terminer le passage' })
-    .and(page.locator('button:enabled'))
-    .waitFor();
+  await remaining.getByRole('button', microphone).and(page.locator('button:enabled')).waitFor();
   await page.reload();
   await programme.click();
   await remaining.waitFor();
@@ -412,11 +473,9 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
   if (drawnSingers !== 'Mélée') {
     assert.ok(drawnSingers.split(', ').length >= 2 && drawnSingers.split(', ').length <= 5);
   }
-  await drawn.getByRole('button', { name: 'Terminer le passage' }).click();
-  await remaining
-    .getByRole('button', { name: 'Terminer le passage' })
-    .and(page.locator('button:enabled'))
-    .waitFor();
+  await drawn.getByRole('button', microphone).click();
+  await selectPlaybackFolder(folder);
+  await remaining.getByRole('button', microphone).and(page.locator('button:enabled')).waitFor();
   await history.click();
   await page
     .getByRole('tabpanel', { name: 'Historique' })
@@ -493,7 +552,7 @@ test('manages a public Karaokondo event through Firestore and keeps local videos
       },
     );
   }
-  assert.equal(await readFile(video, 'utf8'), 'fixture content');
+  assert.deepEqual(await readFile(video), videoBytes);
 
   const legacyId = randomUUID();
   const legacyUrl = `${documentsUrl}/events/${legacyId}`;

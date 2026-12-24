@@ -1,8 +1,9 @@
 # Cahier des charges — Karaokondo (Patxondo)
 
 La V1 de Patxondo propose des évènements Firestore, un catalogue en lecture seule issu d’un
-dossier local, une liste de participants et un déroulé rempli manuellement. Les passages n’ont
-pas de date dans le déroulé ; ils sont datés et transférés dans l’historique à leur fin.
+dossier local, une liste de participants et un déroulé. Le micro du premier passage lance son
+clip local dans le déroulé. Les passages n’ont pas de date dans le déroulé ; ils sont datés
+et transférés dans l’historique à la fin de la vidéo, mais pas si la lecture est annulée.
 Les données de cette V1 sont publiques en lecture et en écriture ; les vidéos restent
 locales. Le prototype de tirage solo est conservé dans le code, hors du parcours évènement.
 Les sections suivantes décrivent la cible au-delà de cette V1.
